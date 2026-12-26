@@ -1,62 +1,104 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_jewelix_/login/login.dart';
+import 'package:flutter_jewelix_/services/api_service.dart';
+import 'package:flutter_jewelix_/services/session_manager.dart';
 
-class LogoutScreen extends StatelessWidget {
+class LogoutScreen extends StatefulWidget {
   const LogoutScreen({super.key});
 
   @override
+  State<LogoutScreen> createState() => _LogoutScreenState();
+}
+
+class _LogoutScreenState extends State<LogoutScreen> {
+  String syncStatusMessage = "Checking vault sync status...";
+  bool isLoggingOut = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSyncStatus();
+  }
+
+  Future<void> _loadSyncStatus() async {
+    try {
+      final data = await ApiService.instance.getProfile();
+      final sync = data['vaultSync'] as Map<String, dynamic>?;
+      if (mounted && sync != null) {
+        setState(() {
+          syncStatusMessage = (sync['statusMessage'] as String?) ??
+              "All pieces synced — no unsaved appraisals";
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          syncStatusMessage = "Vault session ready for logout";
+        });
+      }
+    }
+  }
+
+  Future<void> _performLogout() async {
+    setState(() => isLoggingOut = true);
+    try {
+      await ApiService.instance.logout();
+    } catch (_) {
+      // Session is cleared even if backend is unreachable.
+    }
+
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final session = SessionManager.instance;
+
     return Scaffold(
       backgroundColor: const Color(0xFF191A20),
-
       appBar: AppBar(
         backgroundColor: const Color(0xFF191A20),
+        foregroundColor: Colors.white,
         elevation: 0,
         title: const Text(
           "Logout",
           style: TextStyle(fontSize: 15),
         ),
       ),
-
       body: SafeArea(
         child: Container(
           margin: const EdgeInsets.fromLTRB(15, 5, 15, 0),
           padding: const EdgeInsets.all(12),
-
           decoration: BoxDecoration(
             color: const Color(0xFFF9F8FD),
             borderRadius: BorderRadius.circular(10),
           ),
-
           child: Column(
             children: [
-
               // Logo and App Name
               Row(
                 children: [
-
                   Container(
                     height: 27,
                     width: 27,
-
                     decoration: BoxDecoration(
                       color: const Color(0xFF003FAD),
                       borderRadius: BorderRadius.circular(5),
                     ),
-
                     child: const Icon(
                       Icons.diamond,
                       color: Colors.white,
                       size: 18,
                     ),
                   ),
-
                   const SizedBox(width: 7),
-
                   const Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         "CaratLens",
@@ -65,7 +107,6 @@ class LogoutScreen extends StatelessWidget {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-
                       Text(
                         "ASSAY VAULT",
                         style: TextStyle(
@@ -76,22 +117,16 @@ class LogoutScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-
                   const Spacer(),
-
                   Container(
                     padding: const EdgeInsets.all(5),
-
                     decoration: BoxDecoration(
-                      border: Border.all(
-                        color: Colors.grey.shade300,
-                      ),
+                      border: Border.all(color: Colors.grey.shade300),
                       borderRadius: BorderRadius.circular(4),
                     ),
-
-                    child: const Text(
-                      "CL-0482",
-                      style: TextStyle(fontSize: 9),
+                    child: Text(
+                      session.vaultCode,
+                      style: const TextStyle(fontSize: 9),
                     ),
                   ),
                 ],
@@ -103,43 +138,29 @@ class LogoutScreen extends StatelessWidget {
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(15),
-
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      border: Border.all(
-                        color: Colors.grey.shade300,
-                      ),
+                      border: Border.all(color: Colors.grey.shade300),
                       borderRadius: BorderRadius.circular(7),
                     ),
-
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
-
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-
-                        // Logout Icon
                         Container(
                           height: 34,
                           width: 34,
-
                           decoration: BoxDecoration(
                             color: const Color(0xFFFCE3E3),
-                            borderRadius:
-                                BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(4),
                           ),
-
                           child: const Icon(
                             Icons.logout,
                             color: Color(0xFFB91C1C),
                             size: 20,
                           ),
                         ),
-
                         const SizedBox(height: 10),
-
-                        // Heading
                         const Text(
                           "Log out of Vault?",
                           style: TextStyle(
@@ -148,55 +169,40 @@ class LogoutScreen extends StatelessWidget {
                             color: Color(0xFF171B2B),
                           ),
                         ),
-
                         const SizedBox(height: 5),
-
-                        // Description
-                        const Text(
+                        Text(
                           "You will need to sign in again with your "
                           "work email or biometrics to access "
-                          "Vance Estate & Fine Jewellery.",
-
-                          style: TextStyle(
+                          "${session.businessName}.",
+                          style: const TextStyle(
                             fontSize: 10,
                             color: Colors.black54,
                             height: 1.4,
                           ),
                         ),
-
                         const SizedBox(height: 9),
-
-                        // Sync Information
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(9),
-
                           decoration: BoxDecoration(
                             color: const Color(0xFFF3F0FC),
                             border: Border.all(
                               color: const Color(0xFFE0DCEC),
                             ),
-                            borderRadius:
-                                BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(4),
                           ),
-
-                          child: const Row(
+                          child: Row(
                             children: [
-
-                              Icon(
+                              const Icon(
                                 Icons.cloud_done_outlined,
                                 size: 14,
                                 color: Color(0xFF003FAD),
                               ),
-
-                              SizedBox(width: 6),
-
+                              const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  "All 142 pieces synced — no "
-                                  "unsaved appraisals",
-
-                                  style: TextStyle(
+                                  syncStatusMessage,
+                                  style: const TextStyle(
                                     fontSize: 9,
                                     color: Colors.black87,
                                   ),
@@ -205,111 +211,87 @@ class LogoutScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-
                         const SizedBox(height: 12),
-
-                        // Logout Button
                         SizedBox(
                           width: double.infinity,
                           height: 34,
-
                           child: ElevatedButton(
-                            onPressed: () {
-
-                              showDialog(
-                                context: context,
-
-                                builder: (dialogContext) {
-                                  return AlertDialog(
-                                    title: const Text(
-                                      "Confirm Logout",
-                                    ),
-
-                                    content: const Text(
-                                      "Are you sure you want to "
-                                      "log out of CaratLens?",
-                                    ),
-
-                                    actions: [
-
-                                      TextButton(
-                                        onPressed: () {
-                                          Navigator.pop(dialogContext);
-                                        },
-                                        child: const Text("Cancel"),
-                                      ),
-
-                                      TextButton(
-                                        onPressed: () {
-                                          Navigator.pop(dialogContext);
-                                          Navigator.pushAndRemoveUntil(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (_) =>
-                                                  const LoginScreen(),
-                                            ),
-                                            (route) => false,
-                                          );
-                                        },
-                                        child: const Text(
-                                          "Log out",
-                                          style: TextStyle(
-                                            color: Colors.red,
+                            onPressed: isLoggingOut
+                                ? null
+                                : () {
+                                    showDialog(
+                                      context: context,
+                                      builder: (dialogContext) {
+                                        return AlertDialog(
+                                          title: const Text("Confirm Logout"),
+                                          content: const Text(
+                                            "Are you sure you want to "
+                                            "log out of CaratLens?",
                                           ),
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                },
-                              );
-                            },
-
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () {
+                                                Navigator.pop(dialogContext);
+                                              },
+                                              child: const Text("Cancel"),
+                                            ),
+                                            TextButton(
+                                              onPressed: () {
+                                                Navigator.pop(dialogContext);
+                                                _performLogout();
+                                              },
+                                              child: const Text(
+                                                "Log out",
+                                                style: TextStyle(
+                                                  color: Colors.red,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        );
+                                      },
+                                    );
+                                  },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor:
-                                  const Color(0xFFBE1717),
+                              backgroundColor: const Color(0xFFBE1717),
                               foregroundColor: Colors.white,
-
                               shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(4),
                               ),
                             ),
-
-                            child: const Text(
-                              "Log out",
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                            child: isLoggingOut
+                                ? const SizedBox(
+                                    height: 16,
+                                    width: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    "Log out",
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                           ),
                         ),
-
                         const SizedBox(height: 6),
-
-                        // Stay Signed In Button
                         SizedBox(
                           width: double.infinity,
                           height: 34,
-
                           child: OutlinedButton(
-                            onPressed: () {
-                              Navigator.pop(context);
-                            },
-
+                            onPressed: isLoggingOut
+                                ? null
+                                : () => Navigator.pop(context),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.black87,
-
-                              side: BorderSide(
-                                color: Colors.grey.shade300,
-                              ),
-
+                              side: BorderSide(color: Colors.grey.shade300),
                               shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(4),
                               ),
                             ),
-
                             child: const Text(
                               "Stay signed in",
                               style: TextStyle(
@@ -325,25 +307,18 @@ class LogoutScreen extends StatelessWidget {
                 ),
               ),
 
-              // Bottom Session Information
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  vertical: 12,
-                ),
-
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: const BoxDecoration(
                   border: Border(
-                    top: BorderSide(
-                      color: Color(0xFFE0DFE5),
-                    ),
+                    top: BorderSide(color: Color(0xFFE0DFE5)),
                   ),
                 ),
-
-                child: const Center(
+                child: Center(
                   child: Text(
-                    "SESSION  ·  ELENA@VANCE-ESTATE.CO.UK",
-                    style: TextStyle(
+                    "SESSION  ·  ${session.email.toUpperCase()}",
+                    style: const TextStyle(
                       fontSize: 8,
                       color: Colors.black54,
                       letterSpacing: 0.5,

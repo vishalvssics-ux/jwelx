@@ -1,24 +1,9 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_jewelix_/navigation/main_navigation_screen.dart';
 import 'package:flutter_jewelix_/password/password.dart';
 import 'package:flutter_jewelix_/register/register.dart';
-
-void main() {
-  runApp(const MyApp());
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: const LoginScreen(),
-    );
-  }
-}
+import 'package:flutter_jewelix_/services/api_service.dart';
+import 'package:flutter_jewelix_/services/session_manager.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -32,6 +17,88 @@ class _LoginScreenState extends State<LoginScreen> {
   final passwordController = TextEditingController();
 
   bool obscurePassword = true;
+  bool isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final savedEmail = SessionManager.instance.lastEmail;
+    if (savedEmail != null && savedEmail.isNotEmpty) {
+      emailController.text = savedEmail;
+    }
+  }
+
+  void _showSnackBar(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? const Color(0xFFB91C1C) : null,
+      ),
+    );
+  }
+
+  Future<void> _handleLogin() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      _showSnackBar("Please enter email and password", isError: true);
+      return;
+    }
+
+    setState(() => isLoading = true);
+    try {
+      await ApiService.instance.login(email: email, password: password);
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
+        (route) => false,
+      );
+    } on ApiException catch (e) {
+      _showSnackBar(e.message, isError: true);
+    } catch (e) {
+      _showSnackBar("Login failed: $e", isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _handleBiometricLogin() async {
+    final email = emailController.text.trim().isNotEmpty
+        ? emailController.text.trim()
+        : (SessionManager.instance.lastEmail ?? '');
+
+    if (email.isEmpty) {
+      _showSnackBar(
+        "Enter your work email first to use Biometric sign-in",
+        isError: true,
+      );
+      return;
+    }
+
+    setState(() => isLoading = true);
+    try {
+      await ApiService.instance.biometricLogin(email: email);
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
+        (route) => false,
+      );
+    } on ApiException catch (e) {
+      _showSnackBar(e.message, isError: true);
+    } catch (e) {
+      _showSnackBar("Biometric sign-in failed: $e", isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +107,6 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: Column(
           children: [
-
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(8),
@@ -53,11 +119,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       color: const Color(0xFFDDD9F5),
                     ),
                   ),
-
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-
                       // Logo and App Name
                       Row(
                         children: [
@@ -74,12 +138,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               size: 20,
                             ),
                           ),
-
                           const SizedBox(width: 8),
-
                           const Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 "CaratLens",
@@ -98,17 +159,14 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ],
                           ),
-
                           const Spacer(),
-
                           Container(
                             padding: const EdgeInsets.all(5),
                             decoration: BoxDecoration(
                               border: Border.all(
                                 color: Colors.grey.shade300,
                               ),
-                              borderRadius:
-                                  BorderRadius.circular(5),
+                              borderRadius: BorderRadius.circular(5),
                             ),
                             child: const Text(
                               "v4.2",
@@ -120,7 +178,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       const SizedBox(height: 22),
 
-                      // Heading
                       const Text(
                         "Sign in to Vault",
                         style: TextStyle(
@@ -153,58 +210,53 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           borderRadius: BorderRadius.circular(9),
                         ),
-
                         child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-
                             const Text(
                               "Work email",
                               style: TextStyle(fontSize: 11),
                             ),
-
                             const SizedBox(height: 6),
-
                             TextField(
                               controller: emailController,
                               keyboardType: TextInputType.emailAddress,
+                              enabled: !isLoading,
                               decoration: InputDecoration(
                                 hintText: "Enter your work email",
-                                hintStyle: const TextStyle(
-                                  fontSize: 11,
-                                ),
+                                hintStyle: const TextStyle(fontSize: 11),
                                 prefixIcon: const Icon(
                                   Icons.email_outlined,
                                   size: 16,
                                 ),
-                                contentPadding:
-                                    const EdgeInsets.symmetric(
+                                contentPadding: const EdgeInsets.symmetric(
                                   vertical: 12,
                                 ),
                                 border: OutlineInputBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(5),
+                                  borderRadius: BorderRadius.circular(5),
                                 ),
                               ),
                             ),
-
                             const SizedBox(height: 14),
-
-                            // Password and Forgot Password
                             Row(
                               children: [
                                 const Text(
                                   "Password",
                                   style: TextStyle(fontSize: 11),
                                 ),
-
                                 const Spacer(),
-
                                 GestureDetector(
-                                  onTap: () {
-                                   Navigator.push(context, MaterialPageRoute(builder: (context)=>ForgotPasswordScreen()));
-                                  },
+                                  onTap: isLoading
+                                      ? null
+                                      : () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) =>
+                                                  const ForgotPasswordScreen(),
+                                            ),
+                                          );
+                                        },
                                   child: const Text(
                                     "Forgot password?",
                                     style: TextStyle(
@@ -215,17 +267,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ],
                             ),
-
                             const SizedBox(height: 6),
-
                             TextField(
                               controller: passwordController,
                               obscureText: obscurePassword,
+                              enabled: !isLoading,
+                              onSubmitted: (_) => _handleLogin(),
                               decoration: InputDecoration(
                                 hintText: "Enter your password",
-                                hintStyle: const TextStyle(
-                                  fontSize: 11,
-                                ),
+                                hintStyle: const TextStyle(fontSize: 11),
                                 prefixIcon: const Icon(
                                   Icons.lock_outline,
                                   size: 16,
@@ -239,22 +289,18 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                   onPressed: () {
                                     setState(() {
-                                      obscurePassword =
-                                          !obscurePassword;
+                                      obscurePassword = !obscurePassword;
                                     });
                                   },
                                 ),
-                                contentPadding:
-                                    const EdgeInsets.symmetric(
+                                contentPadding: const EdgeInsets.symmetric(
                                   vertical: 12,
                                 ),
                                 border: OutlineInputBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(5),
+                                  borderRadius: BorderRadius.circular(5),
                                 ),
                               ),
                             ),
-
                             const SizedBox(height: 12),
 
                             // Login Button
@@ -262,55 +308,40 @@ class _LoginScreenState extends State<LoginScreen> {
                               width: double.infinity,
                               height: 42,
                               child: ElevatedButton(
-                                onPressed: () {
-                                  if (emailController.text.isEmpty ||
-                                      passwordController.text.isEmpty) {
-                                    ScaffoldMessenger.of(context)
-                                        .showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          "Please enter email and password",
-                                        ),
-                                      ),
-                                    );
-                                  } else {
-                                    Navigator.pushReplacement(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            const MainNavigationScreen(),
-                                      ),
-                                    );
-                                  }
-                                },
+                                onPressed: isLoading ? null : _handleLogin,
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor:
-                                      const Color(0xFF003FAD),
+                                  backgroundColor: const Color(0xFF003FAD),
                                   foregroundColor: Colors.white,
                                   shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(5),
+                                    borderRadius: BorderRadius.circular(5),
                                   ),
                                 ),
-                                child: const Text(
-                                  "Sign in to Vault",
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
+                                child: isLoading
+                                    ? const SizedBox(
+                                        height: 18,
+                                        width: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text(
+                                        "Sign in to Vault",
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
                               ),
                             ),
 
                             const SizedBox(height: 12),
 
-                            // OR Divider
                             const Row(
                               children: [
                                 Expanded(child: Divider()),
                                 Padding(
-                                  padding: EdgeInsets.symmetric(
-                                      horizontal: 10),
+                                  padding: EdgeInsets.symmetric(horizontal: 10),
                                   child: Text(
                                     "or",
                                     style: TextStyle(
@@ -330,15 +361,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               width: double.infinity,
                               height: 40,
                               child: OutlinedButton.icon(
-                                onPressed: () {
-                                  Navigator.pushReplacement(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          const MainNavigationScreen(),
-                                    ),
-                                  );
-                                },
+                                onPressed:
+                                    isLoading ? null : _handleBiometricLogin,
                                 icon: const Icon(
                                   Icons.fingerprint,
                                   size: 17,
@@ -356,8 +380,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     color: Colors.grey.shade300,
                                   ),
                                   shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(5),
+                                    borderRadius: BorderRadius.circular(5),
                                   ),
                                 ),
                               ),
@@ -368,7 +391,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       const SizedBox(height: 12),
 
-                      // Security Information
                       Container(
                         padding: const EdgeInsets.all(10),
                         color: const Color(0xFFF4F2FC),
@@ -407,14 +429,16 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               child: Center(
                 child: GestureDetector(
-                  onTap: () {
-                    Navigator.push(context,MaterialPageRoute(builder: (context)=>RegistrationScreen()));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text("Create Vault Account"),
-                      ),
-                    );
-                  },
+                  onTap: isLoading
+                      ? null
+                      : () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const RegistrationScreen(),
+                            ),
+                          );
+                        },
                   child: RichText(
                     text: const TextSpan(
                       style: TextStyle(

@@ -1,7 +1,9 @@
-
-import 'package:flutter/material.dart';
 import 'dart:async';
-
+import 'package:flutter/material.dart';
+import 'package:flutter_jewelix_/email%20verification/email_verification.dart';
+import 'package:flutter_jewelix_/navigation/main_navigation_screen.dart';
+import 'package:flutter_jewelix_/services/api_service.dart';
+import 'package:flutter_jewelix_/services/session_manager.dart';
 import 'package:flutter_jewelix_/welcome%20screen/welcome_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -13,7 +15,6 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
   late Animation<double> _fadeAnimation;
@@ -22,7 +23,6 @@ class _SplashScreenState extends State<SplashScreen>
   void initState() {
     super.initState();
 
-    // Logo Animation
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
@@ -49,18 +49,46 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _controller.forward();
+    _bootstrapSession();
+  }
 
-    // Navigate after 3 seconds
-    Timer(const Duration(seconds: 3), () {
-      if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => WelcomeScreen(),
-          ),
-        );
+  Future<void> _bootstrapSession() async {
+    await SessionManager.instance.init();
+
+    bool hasValidSession = false;
+    bool isEmailVerified = true;
+    String? unverifiedEmail;
+    final delayFuture = Future.delayed(const Duration(seconds: 3));
+
+    if (SessionManager.instance.isLoggedIn) {
+      try {
+        final data = await ApiService.instance.getMe();
+        final user = data['user'] as Map<String, dynamic>?;
+        hasValidSession = true;
+        isEmailVerified = (user?['isEmailVerified'] as bool?) ?? true;
+        unverifiedEmail = user?['email'] as String?;
+      } catch (_) {
+        await SessionManager.instance.clearSession();
+        hasValidSession = false;
       }
-    });
+    }
+
+    await delayFuture;
+    if (!mounted) return;
+
+    Widget targetScreen;
+    if (!hasValidSession) {
+      targetScreen = const WelcomeScreen();
+    } else if (!isEmailVerified) {
+      targetScreen = EmailVerificationScreen(email: unverifiedEmail);
+    } else {
+      targetScreen = const MainNavigationScreen();
+    }
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => targetScreen),
+    );
   }
 
   @override
@@ -73,7 +101,6 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF191A20),
-
       body: Container(
         width: double.infinity,
         decoration: const BoxDecoration(
@@ -87,22 +114,16 @@ class _SplashScreenState extends State<SplashScreen>
             ],
           ),
         ),
-
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-
-            // Animated Logo
             ScaleTransition(
               scale: _scaleAnimation,
-
               child: FadeTransition(
                 opacity: _fadeAnimation,
-
                 child: Container(
                   height: 85,
                   width: 85,
-
                   decoration: BoxDecoration(
                     color: const Color(0xFF003FAD),
                     borderRadius: BorderRadius.circular(20),
@@ -114,7 +135,6 @@ class _SplashScreenState extends State<SplashScreen>
                       ),
                     ],
                   ),
-
                   child: const Icon(
                     Icons.diamond,
                     color: Colors.white,
@@ -123,13 +143,9 @@ class _SplashScreenState extends State<SplashScreen>
                 ),
               ),
             ),
-
             const SizedBox(height: 25),
-
-            // App Name
             FadeTransition(
               opacity: _fadeAnimation,
-
               child: const Text(
                 "CaratLens",
                 style: TextStyle(
@@ -140,10 +156,7 @@ class _SplashScreenState extends State<SplashScreen>
                 ),
               ),
             ),
-
             const SizedBox(height: 7),
-
-            // Subtitle
             const Text(
               "ASSAY VAULT",
               style: TextStyle(
@@ -152,10 +165,7 @@ class _SplashScreenState extends State<SplashScreen>
                 letterSpacing: 3,
               ),
             ),
-
             const SizedBox(height: 45),
-
-            // Loading Indicator
             const SizedBox(
               width: 100,
               child: LinearProgressIndicator(
@@ -166,9 +176,7 @@ class _SplashScreenState extends State<SplashScreen>
                 minHeight: 3,
               ),
             ),
-
             const SizedBox(height: 15),
-
             const Text(
               "AI JEWELLERY IDENTIFICATION",
               style: TextStyle(
@@ -179,20 +187,6 @@ class _SplashScreenState extends State<SplashScreen>
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// Temporary Next Screen
-class NextScreen extends StatelessWidget {
-  const NextScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(
-        child: Text("Welcome to CaratLens"),
       ),
     );
   }

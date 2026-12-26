@@ -363,7 +363,7 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
 
                       child: OutlinedButton(
                         onPressed: () {
-                          Navigator.pop(context, "retake");
+                          Navigator.pop(context, {'action': 'retake'});
                         },
 
                         style: OutlinedButton.styleFrom(
@@ -401,7 +401,12 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
                             : () {
                                 Navigator.pop(
                                   context,
-                                  currentImageUrl,
+                                  {
+                                    'action': 'identify',
+                                    'imagePath': currentImageUrl,
+                                    'enhanced': enhanced,
+                                    'rotation': rotation,
+                                  },
                                 );
                               },
 

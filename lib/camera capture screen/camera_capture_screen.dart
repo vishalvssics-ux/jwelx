@@ -78,7 +78,11 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
 
       if (!mounted) return;
 
-      Navigator.pop(context, image.path);
+      Navigator.pop(context, {
+        'imagePath': image.path,
+        'captureMode': captureModes[selectedMode],
+        'zoomLevel': zoomLevel,
+      });
 
     } catch (e) {
       debugPrint("Capture Error: $e");
@@ -122,7 +126,11 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
       );
 
       if (image != null && mounted) {
-        Navigator.pop(context, image.path);
+        Navigator.pop(context, {
+          'imagePath': image.path,
+          'captureMode': 'Gallery',
+          'zoomLevel': zoomLevel,
+        });
       }
     } catch (e) {
       debugPrint("Gallery Error: $e");

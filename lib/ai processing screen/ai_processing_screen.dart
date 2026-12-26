@@ -1,41 +1,53 @@
-
 import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:flutter_jewelix_/services/api_service.dart';
 
 class AIProcessingScreen extends StatefulWidget {
   final String imagePath;
+  final String captureMode;
+  final double zoomLevel;
+  final bool enhanced;
+  final int rotation;
 
   const AIProcessingScreen({
     super.key,
     required this.imagePath,
+    this.captureMode = 'Full Piece',
+    this.zoomLevel = 2.0,
+    this.enhanced = false,
+    this.rotation = 0,
   });
 
   @override
-  State<AIProcessingScreen> createState() =>
-      _AIProcessingScreenState();
+  State<AIProcessingScreen> createState() => _AIProcessingScreenState();
 }
 
 class _AIProcessingScreenState extends State<AIProcessingScreen>
     with SingleTickerProviderStateMixin {
-
-  double progress = 0.68;
-
+  double progress = 0.20;
   Timer? analysisTimer;
-
   late AnimationController scanController;
 
-  bool metalCompleted = true;
+  bool metalCompleted = false;
   bool gemstoneRunning = true;
   bool valuationCompleted = false;
-
   bool isCancelled = false;
+
+  String metalDetectedLabel = "SCANNING";
+  String gemstoneLabel = "RUNNING";
+  String valuationLabel = "QUEUED";
+
+  String? errorMessage;
+  Map<String, dynamic>? completedScan;
+  String? activeScanId;
+  http.Client? _uploadClient;
 
   final Color primaryBlue = const Color(0xFF003FAD);
 
-  // Network jewellery image
-  final String jewelleryImage =
+  final String fallbackImage =
       "https://images.unsplash.com/photo-1611652022419-a9419f74343d";
 
   @override
@@ -47,158 +59,188 @@ class _AIProcessingScreenState extends State<AIProcessingScreen>
       duration: const Duration(seconds: 2),
     )..repeat(reverse: true);
 
-    startAnalysis();
+    _startAnalysis();
   }
 
-  // Simulated AI Analysis
-  void startAnalysis() {
-    analysisTimer = Timer.periodic(
-      const Duration(milliseconds: 150),
-      (timer) {
+  void _startAnalysis() {
+    setState(() {
+      errorMessage = null;
+      progress = 0.25;
+      metalCompleted = false;
+      gemstoneRunning = true;
+      valuationCompleted = false;
+      metalDetectedLabel = "SCANNING";
+      gemstoneLabel = "RUNNING";
+      valuationLabel = "QUEUED";
+    });
 
+    // Smoothly animate progress while the real backend call completes.
+    analysisTimer?.cancel();
+    analysisTimer = Timer.periodic(
+      const Duration(milliseconds: 120),
+      (timer) {
         if (!mounted || isCancelled) {
           timer.cancel();
           return;
         }
 
         setState(() {
-
-          if (progress < 1.0) {
-            progress += 0.01;
-          }
-
-          if (progress >= 0.75) {
-            metalCompleted = true;
-            gemstoneRunning = false;
-          }
-
-          if (progress >= 0.85) {
-            gemstoneRunning = false;
-            valuationCompleted = true;
-          }
-
-          if (progress >= 1.0) {
-            progress = 1.0;
-            timer.cancel();
-
-            Future.delayed(
-              const Duration(milliseconds: 500),
-              () {
+          if (completedScan == null) {
+            if (progress < 0.85) {
+              progress += 0.03;
+            }
+            if (progress >= 0.45) {
+              metalCompleted = true;
+              if (metalDetectedLabel == "SCANNING") {
+                metalDetectedLabel = "ANALYZING";
+              }
+            }
+          } else {
+            progress = (progress + 0.08).clamp(0.0, 1.0);
+            if (progress >= 1.0) {
+              timer.cancel();
+              Future.delayed(const Duration(milliseconds: 350), () {
                 if (mounted && !isCancelled) {
-                  Navigator.pop(
-                    context,
-                    {
-                      "success": true,
-                      "imagePath": widget.imagePath,
-                    },
-                  );
+                  Navigator.pop(context, {
+                    "success": true,
+                    "imagePath": widget.imagePath,
+                    "scan": completedScan,
+                  });
                 }
-              },
-            );
+              });
+            }
           }
         });
       },
     );
+
+    _callBackendScan();
   }
 
-  // Cancel Analysis
-  void cancelAnalysis() {
+  Future<void> _callBackendScan() async {
+    _uploadClient?.close();
+    final client = http.Client();
+    _uploadClient = client;
+    try {
+      final response = await ApiService.instance.uploadAndAnalyzeScan(
+        imagePath: widget.imagePath,
+        captureMode: widget.captureMode,
+        zoomLevel: widget.zoomLevel,
+        enhanced: widget.enhanced,
+        rotation: widget.rotation,
+        client: client,
+      );
 
+      if (!mounted || isCancelled) return;
+
+      final scan = (response['scan'] as Map<String, dynamic>?) ?? {};
+      final stages = (scan['stages'] as Map<String, dynamic>?) ?? {};
+      final metalStage = stages['metalDetection'] as Map<String, dynamic>?;
+      final gemStage = stages['gemstoneMatching'] as Map<String, dynamic>?;
+      final valStage = stages['valuationRange'] as Map<String, dynamic>?;
+
+      setState(() {
+        completedScan = scan;
+        activeScanId = scan['_id']?.toString();
+        metalCompleted = true;
+        gemstoneRunning = false;
+        valuationCompleted = true;
+        metalDetectedLabel =
+            (metalStage?['detectedValue'] as String?) ?? "18K AU";
+        gemstoneLabel = (gemStage?['status'] as String?) ?? "COMPLETED";
+        valuationLabel = (valStage?['status'] as String?) ?? "COMPLETED";
+      });
+    } on ApiException catch (e) {
+      analysisTimer?.cancel();
+      if (mounted && !isCancelled) {
+        setState(() => errorMessage = e.message);
+      }
+    } catch (e) {
+      analysisTimer?.cancel();
+      if (mounted && !isCancelled) {
+        setState(() => errorMessage = "Analysis failed: $e");
+      }
+    }
+  }
+
+  Future<void> _cancelAnalysis() async {
     analysisTimer?.cancel();
+    setState(() => isCancelled = true);
+    _uploadClient?.close();
+    _uploadClient = null;
 
-    setState(() {
-      isCancelled = true;
-    });
+    if (activeScanId != null) {
+      try {
+        await ApiService.instance.cancelScan(activeScanId!);
+      } catch (_) {}
+    }
 
-    Navigator.pop(context, {
-      "success": false,
-      "cancelled": true,
-    });
+    if (mounted) {
+      Navigator.pop(context, {
+        "success": false,
+        "cancelled": true,
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-
-    int percentage = (progress * 100).round();
+    final percentage = (progress * 100).round();
 
     return Scaffold(
       backgroundColor: const Color(0xFF191A20),
-
       appBar: AppBar(
         backgroundColor: const Color(0xFF191A20),
+        foregroundColor: Colors.white,
         elevation: 0,
-
         title: const Text(
           "AI Identification Processing",
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
         ),
       ),
-
       body: SafeArea(
         child: Container(
           margin: const EdgeInsets.fromLTRB(17, 2, 17, 5),
           padding: const EdgeInsets.all(12),
-
           decoration: BoxDecoration(
             color: const Color(0xFFF9F8FD),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: const Color(0xFF7770E8),
-              width: 2,
-            ),
+            border: Border.all(color: const Color(0xFF7770E8), width: 2),
           ),
-
           child: Column(
             children: [
-
-              // Main Analysis Card
               Container(
                 padding: const EdgeInsets.all(2),
-
                 decoration: BoxDecoration(
                   border: Border.all(
                     color: const Color(0xFFB7B2ED),
                     style: BorderStyle.solid,
                   ),
                 ),
-
                 child: Column(
                   children: [
-
-                    // Header
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 8,
                       ),
-
                       color: Colors.white,
-
                       child: Row(
                         children: [
-
                           Container(
                             height: 28,
                             width: 28,
-
                             decoration: BoxDecoration(
                               color: primaryBlue,
-                              borderRadius:
-                                  BorderRadius.circular(5),
+                              borderRadius: BorderRadius.circular(5),
                             ),
-
                             child: const Icon(
                               Icons.diamond,
                               color: Colors.white,
                               size: 18,
                             ),
                           ),
-
                           const SizedBox(width: 7),
-
                           const Expanded(
                             child: Text(
                               "Analyzing Piece",
@@ -208,22 +250,16 @@ class _AIProcessingScreenState extends State<AIProcessingScreen>
                               ),
                             ),
                           ),
-
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6,
                               vertical: 5,
                             ),
-
                             decoration: BoxDecoration(
                               color: const Color(0xFFF0F1FA),
-                              border: Border.all(
-                                color: Colors.grey.shade300,
-                              ),
-                              borderRadius:
-                                  BorderRadius.circular(3),
+                              border: Border.all(color: Colors.grey.shade300),
+                              borderRadius: BorderRadius.circular(3),
                             ),
-
                             child: Text(
                               "$percentage%",
                               style: const TextStyle(
@@ -236,29 +272,20 @@ class _AIProcessingScreenState extends State<AIProcessingScreen>
                       ),
                     ),
 
-                    // Jewellery Image and Scan Animation
                     SizedBox(
-                      height: 280,
+                      height: 260,
                       width: double.infinity,
-
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-
-                          // Preview Image (network or local file)
                           _buildAnalysisImage(),
-
-                          // Scanning Line
                           AnimatedBuilder(
                             animation: scanController,
-
                             builder: (context, child) {
-
                               return Positioned(
-                                top: scanController.value * 250,
+                                top: scanController.value * 230,
                                 left: 0,
                                 right: 0,
-
                                 child: Container(
                                   height: 1.5,
                                   decoration: BoxDecoration(
@@ -275,26 +302,18 @@ class _AIProcessingScreenState extends State<AIProcessingScreen>
                               );
                             },
                           ),
-
-                          // Model Information
                           Positioned(
                             bottom: 9,
                             left: 8,
                             right: 8,
-
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 9,
                                 vertical: 9,
                               ),
-
-                              color: Colors.white.withValues(
-                                alpha: 0.95,
-                              ),
-
+                              color: Colors.white.withValues(alpha: 0.95),
                               child: Row(
                                 children: [
-
                                   const Expanded(
                                     child: Text(
                                       "MODEL · CARAT-V4.2",
@@ -304,14 +323,17 @@ class _AIProcessingScreenState extends State<AIProcessingScreen>
                                       ),
                                     ),
                                   ),
-
                                   Text(
-                                    percentage >= 100
-                                        ? "Analysis complete"
-                                        : "Scanning facets...",
-                                    style: const TextStyle(
+                                    errorMessage != null
+                                        ? "Error occurred"
+                                        : (percentage >= 100
+                                            ? "Analysis complete"
+                                            : "Scanning facets..."),
+                                    style: TextStyle(
                                       fontSize: 8,
-                                      color: Color(0xFF003FAD),
+                                      color: errorMessage != null
+                                          ? const Color(0xFFB91C1C)
+                                          : const Color(0xFF003FAD),
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -325,68 +347,47 @@ class _AIProcessingScreenState extends State<AIProcessingScreen>
 
                     const SizedBox(height: 10),
 
-                    // Progress and Detection Status
                     Container(
                       padding: const EdgeInsets.all(10),
-
                       color: Colors.white,
-
                       child: Column(
                         children: [
-
-                          // Progress Bar
                           ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-
                             child: LinearProgressIndicator(
                               value: progress,
                               minHeight: 6,
-                              backgroundColor:
-                                  const Color(0xFFE9E8F0),
-                              valueColor:
-                                  AlwaysStoppedAnimation<Color>(
+                              backgroundColor: const Color(0xFFE9E8F0),
+                              valueColor: AlwaysStoppedAnimation<Color>(
                                 primaryBlue,
                               ),
                             ),
                           ),
-
                           const SizedBox(height: 10),
-
-                          // Metal Detection
                           statusRow(
                             icon: metalCompleted
                                 ? Icons.check_circle_outline
                                 : Icons.circle_outlined,
                             title: "Metal & hallmark detection",
-                            value: "18K AU",
+                            value: metalDetectedLabel,
                             completed: metalCompleted,
                           ),
-
                           const SizedBox(height: 9),
-
-                          // Gemstone Detection
                           statusRow(
                             icon: gemstoneRunning
                                 ? Icons.sync
                                 : Icons.check_circle_outline,
                             title: "Gemstone cut & hue matching",
-                            value: gemstoneRunning
-                                ? "RUNNING"
-                                : "COMPLETED",
+                            value: gemstoneLabel,
                             completed: !gemstoneRunning,
                           ),
-
                           const SizedBox(height: 9),
-
-                          // Valuation
                           statusRow(
                             icon: valuationCompleted
                                 ? Icons.check_circle_outline
                                 : Icons.circle_outlined,
                             title: "Estimated valuation range",
-                            value: valuationCompleted
-                                ? "COMPLETED"
-                                : "QUEUED",
+                            value: valuationLabel,
                             completed: valuationCompleted,
                           ),
                         ],
@@ -396,29 +397,53 @@ class _AIProcessingScreenState extends State<AIProcessingScreen>
                 ),
               ),
 
+              if (errorMessage != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFCE3E3),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          errorMessage!,
+                          style: const TextStyle(
+                            fontSize: 9,
+                            color: Color(0xFFB91C1C),
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _startAnalysis,
+                        child: const Text(
+                          "Retry",
+                          style: TextStyle(fontSize: 10),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
               const Spacer(),
 
-              // Cancel Button
               SizedBox(
                 width: double.infinity,
                 height: 42,
-
                 child: OutlinedButton(
-                  onPressed: cancelAnalysis,
-
+                  onPressed: _cancelAnalysis,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.black87,
                     backgroundColor: Colors.white,
-
-                    side: BorderSide(
-                      color: Colors.grey.shade400,
-                    ),
-
+                    side: BorderSide(color: Colors.grey.shade400),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
-
                   child: const Text(
                     "Cancel Analysis",
                     style: TextStyle(
@@ -436,30 +461,23 @@ class _AIProcessingScreenState extends State<AIProcessingScreen>
   }
 
   Widget _buildAnalysisImage() {
-    final targetPath = widget.imagePath.isNotEmpty
-        ? widget.imagePath
-        : jewelleryImage;
+    final targetPath =
+        widget.imagePath.isNotEmpty ? widget.imagePath : fallbackImage;
 
     if (targetPath.startsWith('http')) {
       return Image.network(
         targetPath,
         fit: BoxFit.cover,
         width: double.infinity,
-        height: 280,
+        height: 260,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
           return const Center(child: CircularProgressIndicator());
         },
-        errorBuilder: (context, error, stackTrace) {
-          return const ColoredBox(
-            color: Color(0xFFDCE2E5),
-            child: Icon(
-              Icons.diamond,
-              size: 65,
-              color: Colors.grey,
-            ),
-          );
-        },
+        errorBuilder: (_, _, _) => const ColoredBox(
+          color: Color(0xFFDCE2E5),
+          child: Icon(Icons.diamond, size: 65, color: Colors.grey),
+        ),
       );
     }
 
@@ -467,58 +485,39 @@ class _AIProcessingScreenState extends State<AIProcessingScreen>
       File(targetPath),
       fit: BoxFit.cover,
       width: double.infinity,
-      height: 280,
-      errorBuilder: (context, error, stackTrace) {
-        return const ColoredBox(
-          color: Color(0xFFDCE2E5),
-          child: Icon(
-            Icons.diamond,
-            size: 65,
-            color: Colors.grey,
-          ),
-        );
-      },
+      height: 260,
+      errorBuilder: (_, _, _) => const ColoredBox(
+        color: Color(0xFFDCE2E5),
+        child: Icon(Icons.diamond, size: 65, color: Colors.grey),
+      ),
     );
   }
 
-  // Status Row
   Widget statusRow({
     required IconData icon,
     required String title,
     required String value,
     required bool completed,
   }) {
-
     return Row(
       children: [
-
         Icon(
           icon,
           size: 13,
-          color: completed
-              ? const Color(0xFF003FAD)
-              : Colors.black54,
+          color: completed ? const Color(0xFF003FAD) : Colors.black54,
         ),
-
         const SizedBox(width: 6),
-
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
-              fontSize: 9,
-              color: Colors.black87,
-            ),
+            style: const TextStyle(fontSize: 9, color: Colors.black87),
           ),
         ),
-
         Text(
           value,
           style: TextStyle(
             fontSize: 8,
-            color: completed
-                ? const Color(0xFF234E8D)
-                : Colors.black54,
+            color: completed ? const Color(0xFF234E8D) : Colors.black54,
           ),
         ),
       ],
@@ -528,6 +527,7 @@ class _AIProcessingScreenState extends State<AIProcessingScreen>
   @override
   void dispose() {
     analysisTimer?.cancel();
+    _uploadClient?.close();
     scanController.dispose();
     super.dispose();
   }

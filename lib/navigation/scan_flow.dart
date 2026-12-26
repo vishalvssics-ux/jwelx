@@ -5,8 +5,8 @@ import 'package:flutter_jewelix_/gallery%20_screen/gallery_screen.dart';
 import 'package:flutter_jewelix_/identification%20screen/identification_scree.dart';
 import 'package:flutter_jewelix_/image%20screen/image_preview_screen.dart';
 
-/// Orchestrates the multi-step jewellery capture, preview, AI processing,
-/// and identification result navigation flow.
+/// Orchestrates the multi-step jewellery capture, preview, AI processing
+/// (connected to `jwelx_backend`), and identification result navigation flow.
 class ScanFlow {
   ScanFlow._();
 
@@ -15,13 +15,22 @@ class ScanFlow {
 
   /// Launches the camera capture flow and chains into preview, AI processing,
   /// and identification result. Loops back to camera if the user taps Retake.
-  static Future<void> startCameraScan(BuildContext context) async {
-    await _startCameraWithNavigator(Navigator.of(context));
+  static Future<void> startCameraScan(
+    BuildContext context, {
+    String? stockItemId,
+  }) async {
+    await _startCameraWithNavigator(
+      Navigator.of(context),
+      stockItemId: stockItemId,
+    );
   }
 
   /// Launches the gallery picker flow and chains into preview, AI processing,
   /// and identification result.
-  static Future<void> startGalleryUpload(BuildContext context) async {
+  static Future<void> startGalleryUpload(
+    BuildContext context, {
+    String? stockItemId,
+  }) async {
     final navigator = Navigator.of(context);
     final selectedPaths = await navigator.push<List<String>>(
       MaterialPageRoute(
@@ -33,75 +42,145 @@ class ScanFlow {
       return;
     }
 
-    final shouldRetake =
-        await _runPreviewAndIdentify(navigator, selectedPaths.first);
-    if (shouldRetake && navigator.mounted) {
-      await _startCameraWithNavigator(navigator);
+    for (final path in selectedPaths) {
+      if (!navigator.mounted) return;
+      final outcome = await _runPreviewAndIdentify(
+        navigator,
+        imagePath: path,
+        captureMode: 'Gallery',
+        stockItemId: stockItemId,
+      );
+      if (outcome == 'retake' || outcome == 'scan_another') {
+        if (navigator.mounted) {
+          await _startCameraWithNavigator(navigator, stockItemId: stockItemId);
+        }
+        return;
+      }
+      if (outcome == 'cancelled') {
+        return;
+      }
     }
   }
 
   /// Starts the identification flow directly from an existing image path or URL.
   static Future<void> startFromImage(
     BuildContext context,
-    String imagePath,
-  ) async {
+    String imagePath, {
+    String captureMode = 'Full Piece',
+    String? stockItemId,
+  }) async {
     final navigator = Navigator.of(context);
-    final shouldRetake = await _runPreviewAndIdentify(navigator, imagePath);
-    if (shouldRetake && navigator.mounted) {
-      await _startCameraWithNavigator(navigator);
+    final outcome = await _runPreviewAndIdentify(
+      navigator,
+      imagePath: imagePath,
+      captureMode: captureMode,
+      stockItemId: stockItemId,
+    );
+    if ((outcome == 'retake' || outcome == 'scan_another') &&
+        navigator.mounted) {
+      await _startCameraWithNavigator(navigator, stockItemId: stockItemId);
     }
   }
 
-  static Future<void> _startCameraWithNavigator(NavigatorState navigator) async {
+  static Future<void> _startCameraWithNavigator(
+    NavigatorState navigator, {
+    String? stockItemId,
+  }) async {
     while (navigator.mounted) {
-      final capturedPath = await navigator.push<String>(
+      final captureResult = await navigator.push<dynamic>(
         MaterialPageRoute(
           builder: (_) => const CameraCaptureScreen(),
         ),
       );
 
-      if (capturedPath == null || !navigator.mounted) return;
+      if (captureResult == null || !navigator.mounted) return;
 
-      final shouldRetake =
-          await _runPreviewAndIdentify(navigator, capturedPath);
-      if (!shouldRetake) return;
+      String capturedPath;
+      String captureMode = 'Full Piece';
+      double zoomLevel = 2.0;
+
+      if (captureResult is Map<String, dynamic>) {
+        capturedPath = (captureResult['imagePath'] as String?) ?? '';
+        captureMode = (captureResult['captureMode'] as String?) ?? 'Full Piece';
+        zoomLevel = (captureResult['zoomLevel'] as num?)?.toDouble() ?? 2.0;
+      } else if (captureResult is String) {
+        capturedPath = captureResult;
+      } else {
+        return;
+      }
+
+      if (capturedPath.isEmpty) return;
+
+      final outcome = await _runPreviewAndIdentify(
+        navigator,
+        imagePath: capturedPath,
+        captureMode: captureMode,
+        zoomLevel: zoomLevel,
+        stockItemId: stockItemId,
+      );
+      if (outcome != 'retake' && outcome != 'scan_another') return;
     }
   }
 
-  static Future<bool> _runPreviewAndIdentify(
-    NavigatorState navigator,
-    String imagePath,
-  ) async {
-    final previewResult = await navigator.push<String>(
+  static Future<String> _runPreviewAndIdentify(
+    NavigatorState navigator, {
+    required String imagePath,
+    String captureMode = 'Full Piece',
+    double zoomLevel = 2.0,
+    String? stockItemId,
+  }) async {
+    final previewResult = await navigator.push<dynamic>(
       MaterialPageRoute(
         builder: (_) => ImagePreviewScreen(imagePath: imagePath),
       ),
     );
 
-    if (previewResult == 'retake') {
-      return true;
-    }
     if (previewResult == null || !navigator.mounted) {
-      return false;
+      return 'cancelled';
+    }
+
+    String finalImagePath = imagePath;
+    bool enhanced = false;
+    int rotation = 0;
+
+    if (previewResult == 'retake') {
+      return 'retake';
+    } else if (previewResult is Map<String, dynamic>) {
+      if (previewResult['action'] == 'retake') {
+        return 'retake';
+      }
+      finalImagePath = (previewResult['imagePath'] as String?) ?? imagePath;
+      enhanced = (previewResult['enhanced'] as bool?) ?? false;
+      rotation = (previewResult['rotation'] as int?) ?? 0;
+    } else if (previewResult is String) {
+      finalImagePath = previewResult;
     }
 
     final aiResult = await navigator.push<Map<String, dynamic>>(
       MaterialPageRoute(
-        builder: (_) => AIProcessingScreen(imagePath: previewResult),
+        builder: (_) => AIProcessingScreen(
+          imagePath: finalImagePath,
+          captureMode: captureMode,
+          zoomLevel: zoomLevel,
+          enhanced: enhanced,
+          rotation: rotation,
+        ),
       ),
     );
 
     if (aiResult == null || aiResult['success'] != true || !navigator.mounted) {
-      return false;
+      return 'cancelled';
     }
 
-    await navigator.push(
+    final resultAction = await navigator.push<String>(
       MaterialPageRoute(
         builder: (_) => IdentificationResultScreen(
-          imagePath: (aiResult['imagePath'] as String?) ?? previewResult,
+          imagePath: (aiResult['imagePath'] as String?) ?? finalImagePath,
+          scanData: aiResult['scan'] as Map<String, dynamic>?,
+          stockItemId: stockItemId,
         ),
       ),
     );
-    return false;
+    return resultAction ?? 'done';
   }
 }

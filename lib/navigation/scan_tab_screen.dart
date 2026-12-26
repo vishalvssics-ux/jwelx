@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_jewelix_/navigation/scan_flow.dart';
 import 'package:flutter_jewelix_/profile%20management/profile_management.dart';
+import 'package:flutter_jewelix_/services/session_manager.dart';
 
 /// Scan tab content displayed inside the main bottom navigation bar.
 class ScanTabScreen extends StatelessWidget {
@@ -15,187 +16,195 @@ class ScanTabScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 2, 12, 0),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF9F8FD),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return ValueListenableBuilder<Map<String, dynamic>?>(
+      valueListenable: SessionManager.instance.userNotifier,
+      builder: (context, _, _) {
+        final session = SessionManager.instance;
+        return Container(
+          margin: const EdgeInsets.fromLTRB(12, 2, 12, 0),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF9F8FD),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  height: 29,
-                  width: 29,
-                  decoration: BoxDecoration(
-                    color: primaryBlue,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: const Icon(
-                    Icons.diamond,
-                    color: Colors.white,
-                    size: 18,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'CaratLens',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
+                Row(
+                  children: [
+                    Container(
+                      height: 29,
+                      width: 29,
+                      decoration: BoxDecoration(
+                        color: primaryBlue,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: const Icon(
+                        Icons.diamond,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'CaratLens',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            session.headerSubtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 8,
+                              color: Colors.black54,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ProfileScreen(),
+                          ),
+                        );
+                      },
+                      child: CircleAvatar(
+                        radius: 14,
+                        backgroundColor: const Color(0xFFF0EFF7),
+                        child: Text(
+                          session.initials,
+                          style: const TextStyle(
+                            fontSize: 9,
+                            color: Colors.black87,
+                          ),
                         ),
                       ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 18),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: primaryBlue,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'AI HALLMARK & GEM ID',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 9,
+                                letterSpacing: 1,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.center_focus_strong,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 4),
                       Text(
-                        'VANCE ESTATE · CL-0482',
+                        'Scan & Appraise Jewellery',
                         style: TextStyle(
-                          fontSize: 8,
-                          color: Colors.black54,
-                          letterSpacing: 0.5,
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        'Capture a piece with macro loupe or upload photos from your gallery for instant hallmark, gemstone, and valuation analysis.',
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 10,
                         ),
                       ),
                     ],
                   ),
                 ),
-                InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const ProfileScreen(),
+                const SizedBox(height: 14),
+                _actionTile(
+                  icon: Icons.camera_alt_outlined,
+                  title: 'Scan with Macro Camera',
+                  subtitle: 'Full piece, hallmark, or gemstone mode',
+                  badge: 'LIVE',
+                  onTap: () => ScanFlow.startCameraScan(context),
+                ),
+                const SizedBox(height: 8),
+                _actionTile(
+                  icon: Icons.photo_library_outlined,
+                  title: 'Upload from Gallery',
+                  subtitle: 'Import JPG, PNG, or HEIC images',
+                  badge: 'FILES',
+                  onTap: () => ScanFlow.startGalleryUpload(context),
+                ),
+                const SizedBox(height: 8),
+                _actionTile(
+                  icon: Icons.auto_awesome_outlined,
+                  title: 'Preview & Sample Appraisal',
+                  subtitle: 'Run preview, AI scan, and result pipeline',
+                  badge: 'DEMO',
+                  onTap: () => ScanFlow.startFromImage(
+                    context,
+                    ScanFlow.sampleJewelleryUrl,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF4F1FC),
+                    border: Border.all(color: const Color(0xFFE0DCEC)),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.lightbulb_outline,
+                        size: 16,
+                        color: primaryBlue,
                       ),
-                    );
-                  },
-                  child: const CircleAvatar(
-                    radius: 14,
-                    backgroundColor: Color(0xFFF0EFF7),
-                    child: Text(
-                      'EV',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: Colors.black87,
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Tip: Use 2.0x macro zoom with torch enabled when capturing assay marks.',
+                          style: TextStyle(
+                            fontSize: 9,
+                            color: Colors.black87,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ],
             ),
-            const Divider(height: 18),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: primaryBlue,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'AI HALLMARK & GEM ID',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 9,
-                            letterSpacing: 1,
-                          ),
-                        ),
-                      ),
-                      Icon(
-                        Icons.center_focus_strong,
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Scan & Appraise Jewellery',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: 6),
-                  Text(
-                    'Capture a piece with macro loupe or upload photos from your gallery for instant hallmark, gemstone, and valuation analysis.',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 10,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            _actionTile(
-              icon: Icons.camera_alt_outlined,
-              title: 'Scan with Macro Camera',
-              subtitle: 'Full piece, hallmark, or gemstone mode',
-              badge: 'LIVE',
-              onTap: () => ScanFlow.startCameraScan(context),
-            ),
-            const SizedBox(height: 8),
-            _actionTile(
-              icon: Icons.photo_library_outlined,
-              title: 'Upload from Gallery',
-              subtitle: 'Import JPG, PNG, or HEIC images',
-              badge: 'FILES',
-              onTap: () => ScanFlow.startGalleryUpload(context),
-            ),
-            const SizedBox(height: 8),
-            _actionTile(
-              icon: Icons.auto_awesome_outlined,
-              title: 'Preview & Sample Appraisal',
-              subtitle: 'Run preview, AI scan, and result pipeline',
-              badge: 'DEMO',
-              onTap: () => ScanFlow.startFromImage(
-                context,
-                ScanFlow.sampleJewelleryUrl,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF4F1FC),
-                border: Border.all(color: const Color(0xFFE0DCEC)),
-                borderRadius: BorderRadius.circular(7),
-              ),
-              child: const Row(
-                children: [
-                  Icon(
-                    Icons.lightbulb_outline,
-                    size: 16,
-                    color: primaryBlue,
-                  ),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Tip: Use 2.0x macro zoom with torch enabled when capturing assay marks.',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 

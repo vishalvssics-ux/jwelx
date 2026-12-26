@@ -1,17 +1,15 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_jewelix_/email%20verification/email_verification.dart';
+import 'package:flutter_jewelix_/services/api_service.dart';
 
 class RegistrationScreen extends StatefulWidget {
   const RegistrationScreen({super.key});
 
   @override
-  State<RegistrationScreen> createState() =>
-      _RegistrationScreenState();
+  State<RegistrationScreen> createState() => _RegistrationScreenState();
 }
 
 class _RegistrationScreenState extends State<RegistrationScreen> {
-
   final nameController = TextEditingController();
   final businessController = TextEditingController();
   final emailController = TextEditingController();
@@ -19,46 +17,112 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   bool obscurePassword = true;
   bool agreeTerms = false;
+  bool isLoading = false;
+
+  void _showSnackBar(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? const Color(0xFFB91C1C) : null,
+      ),
+    );
+  }
+
+  Future<void> _handleRegister() async {
+    final fullName = nameController.text.trim();
+    final businessName = businessController.text.trim();
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+
+    if (fullName.isEmpty ||
+        businessName.isEmpty ||
+        email.isEmpty ||
+        password.isEmpty) {
+      _showSnackBar("Please fill all fields", isError: true);
+      return;
+    }
+
+    if (password.length < 8 || !RegExp(r'\d').hasMatch(password)) {
+      _showSnackBar(
+        "Password must have 8 characters and one number",
+        isError: true,
+      );
+      return;
+    }
+
+    if (!agreeTerms) {
+      _showSnackBar("Please accept Terms and Conditions", isError: true);
+      return;
+    }
+
+    setState(() => isLoading = true);
+    try {
+      final response = await ApiService.instance.register(
+        fullName: fullName,
+        businessName: businessName,
+        email: email,
+        password: password,
+        agreeTerms: agreeTerms,
+      );
+
+      if (!mounted) return;
+      final devOtp = response['devOtp']?.toString();
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EmailVerificationScreen(
+            email: email,
+            isPasswordReset: false,
+            devOtpHint: devOtp,
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      _showSnackBar(e.message, isError: true);
+    } catch (e) {
+      _showSnackBar("Registration failed: $e", isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF191A20),
-
       appBar: AppBar(
         backgroundColor: const Color(0xFF191A20),
+        foregroundColor: Colors.white,
         elevation: 0,
         title: const Text(
           "User Registration",
           style: TextStyle(fontSize: 15),
         ),
       ),
-
       body: SafeArea(
         child: Container(
           margin: const EdgeInsets.fromLTRB(10, 5, 10, 0),
           padding: const EdgeInsets.all(12),
-
           decoration: BoxDecoration(
             color: const Color(0xFFF9F8FD),
             borderRadius: BorderRadius.circular(10),
           ),
-
           child: Column(
             children: [
-
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-
                       const SizedBox(height: 8),
 
                       // Logo and App Name
                       Row(
                         children: [
-
                           Container(
                             height: 27,
                             width: 27,
@@ -72,12 +136,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                               size: 17,
                             ),
                           ),
-
                           const SizedBox(width: 7),
-
                           const Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 "CaratLens",
@@ -96,9 +157,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                               ),
                             ],
                           ),
-
                           const Spacer(),
-
                           Container(
                             padding: const EdgeInsets.all(5),
                             decoration: BoxDecoration(
@@ -117,7 +176,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
                       const SizedBox(height: 18),
 
-                      // Heading
                       const Text(
                         "Create Vault Account",
                         style: TextStyle(
@@ -143,7 +201,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                       // Registration Form
                       Container(
                         padding: const EdgeInsets.all(10),
-
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(7),
@@ -151,91 +208,71 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                             color: Colors.grey.shade300,
                           ),
                         ),
-
                         child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-
-                            // Full Name
                             const Text(
                               "Full name",
                               style: TextStyle(fontSize: 10),
                             ),
-
                             const SizedBox(height: 5),
-
                             TextField(
                               controller: nameController,
+                              enabled: !isLoading,
                               decoration: inputDecoration(
                                 "Elena Vance",
                                 Icons.person_outline,
                               ),
                             ),
-
                             const SizedBox(height: 10),
-
-                            // Business Name
                             const Text(
                               "Business or vault name",
                               style: TextStyle(fontSize: 10),
                             ),
-
                             const SizedBox(height: 5),
-
                             TextField(
                               controller: businessController,
+                              enabled: !isLoading,
                               decoration: inputDecoration(
                                 "Vance Estate & Fine Jewellery",
                                 Icons.store_outlined,
                               ),
                             ),
-
                             const SizedBox(height: 10),
-
-                            // Email
                             const Text(
                               "Work email",
                               style: TextStyle(fontSize: 10),
                             ),
-
                             const SizedBox(height: 5),
-
                             TextField(
                               controller: emailController,
+                              enabled: !isLoading,
                               keyboardType: TextInputType.emailAddress,
                               decoration: inputDecoration(
                                 "elena@vance-estate.co.uk",
                                 Icons.mail_outline,
                               ),
                             ),
-
                             const SizedBox(height: 10),
-
-                            // Password
                             const Text(
                               "Password",
                               style: TextStyle(fontSize: 10),
                             ),
-
                             const SizedBox(height: 5),
-
                             TextField(
                               controller: passwordController,
+                              enabled: !isLoading,
                               obscureText: obscurePassword,
-
                               decoration: InputDecoration(
                                 hintText: "Create a password",
                                 hintStyle: const TextStyle(
                                   fontSize: 10,
                                   color: Colors.grey,
                                 ),
-
                                 prefixIcon: const Icon(
                                   Icons.lock_outline,
                                   size: 15,
                                 ),
-
                                 suffixIcon: IconButton(
                                   icon: Icon(
                                     obscurePassword
@@ -243,29 +280,21 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                                         : Icons.visibility_off_outlined,
                                     size: 16,
                                   ),
-
                                   onPressed: () {
                                     setState(() {
-                                      obscurePassword =
-                                          !obscurePassword;
+                                      obscurePassword = !obscurePassword;
                                     });
                                   },
                                 ),
-
-                                contentPadding:
-                                    const EdgeInsets.symmetric(
+                                contentPadding: const EdgeInsets.symmetric(
                                   vertical: 12,
                                 ),
-
                                 border: OutlineInputBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(5),
+                                  borderRadius: BorderRadius.circular(5),
                                 ),
                               ),
                             ),
-
                             const SizedBox(height: 4),
-
                             const Text(
                               "At least 8 characters with one number",
                               style: TextStyle(
@@ -273,33 +302,28 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                                 color: Colors.black87,
                               ),
                             ),
-
                             const SizedBox(height: 10),
 
                             // Terms and Conditions
                             Row(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-
                                 SizedBox(
                                   height: 18,
                                   width: 20,
                                   child: Checkbox(
                                     value: agreeTerms,
-                                    activeColor:
-                                        const Color(0xFF003FAD),
-
-                                    onChanged: (value) {
-                                      setState(() {
-                                        agreeTerms = value ?? false;
-                                      });
-                                    },
+                                    activeColor: const Color(0xFF003FAD),
+                                    onChanged: isLoading
+                                        ? null
+                                        : (value) {
+                                            setState(() {
+                                              agreeTerms = value ?? false;
+                                            });
+                                          },
                                   ),
                                 ),
-
                                 const SizedBox(width: 5),
-
                                 const Expanded(
                                   child: Text(
                                     "I agree to the CaratLens Terms of "
@@ -316,76 +340,31 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                             SizedBox(
                               height: 35,
                               width: double.infinity,
-
                               child: ElevatedButton(
-                                onPressed: () {
-
-                                  if (nameController.text.isEmpty ||
-                                      businessController.text.isEmpty ||
-                                      emailController.text.isEmpty ||
-                                      passwordController.text.isEmpty) {
-
-                                    ScaffoldMessenger.of(context)
-                                        .showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          "Please fill all fields",
-                                        ),
-                                      ),
-                                    );
-
-                                  } else if (passwordController.text.length < 8 ||
-                                      !RegExp(r'\d').hasMatch(
-                                          passwordController.text)) {
-
-                                    ScaffoldMessenger.of(context)
-                                        .showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          "Password must have 8 characters and one number",
-                                        ),
-                                      ),
-                                    );
-
-                                  } else if (!agreeTerms) {
-
-                                    ScaffoldMessenger.of(context)
-                                        .showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          "Please accept Terms and Conditions",
-                                        ),
-                                      ),
-                                    );
-
-                                  } else {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            const EmailVerificationScreen(),
-                                      ),
-                                    );
-                                  }
-                                },
-
+                                onPressed: isLoading ? null : _handleRegister,
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor:
-                                      const Color(0xFF003FAD),
+                                  backgroundColor: const Color(0xFF003FAD),
                                   foregroundColor: Colors.white,
                                   shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(4),
+                                    borderRadius: BorderRadius.circular(4),
                                   ),
                                 ),
-
-                                child: const Text(
-                                  "Create Vault Account",
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
+                                child: isLoading
+                                    ? const SizedBox(
+                                        height: 16,
+                                        width: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text(
+                                        "Create Vault Account",
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
                               ),
                             ),
                           ],
@@ -406,25 +385,19 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                     ),
                   ),
                 ),
-
                 child: Center(
                   child: GestureDetector(
                     onTap: () {
                       Navigator.pop(context);
                     },
-
                     child: RichText(
                       text: const TextSpan(
                         style: TextStyle(
                           fontSize: 10,
                           color: Colors.black54,
                         ),
-
                         children: [
-                          TextSpan(
-                            text: "Already have an account? ",
-                          ),
-
+                          TextSpan(text: "Already have an account? "),
                           TextSpan(
                             text: "Sign in",
                             style: TextStyle(
@@ -445,26 +418,15 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     );
   }
 
-  // Common TextField Decoration
-  InputDecoration inputDecoration(
-      String hint, IconData icon) {
-
+  InputDecoration inputDecoration(String hint, IconData icon) {
     return InputDecoration(
       hintText: hint,
       hintStyle: const TextStyle(
         fontSize: 10,
         color: Colors.grey,
       ),
-
-      prefixIcon: Icon(
-        icon,
-        size: 15,
-      ),
-
-      contentPadding: const EdgeInsets.symmetric(
-        vertical: 12,
-      ),
-
+      prefixIcon: Icon(icon, size: 15),
+      contentPadding: const EdgeInsets.symmetric(vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(5),
       ),
