@@ -2,9 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_jewelix_/email%20verification/email_verification.dart';
 import 'package:flutter_jewelix_/navigation/main_navigation_screen.dart';
-import 'package:flutter_jewelix_/services/api_service.dart';
-import 'package:flutter_jewelix_/services/session_manager.dart';
+import 'package:flutter_jewelix_/providers/auth_provider.dart';
+import 'package:flutter_jewelix_/theme/app_theme.dart';
 import 'package:flutter_jewelix_/welcome%20screen/welcome_screen.dart';
+import 'package:provider/provider.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -25,27 +26,15 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 2),
+      duration: const Duration(milliseconds: 1600),
     );
 
-    _scaleAnimation = Tween<double>(
-      begin: 0.5,
-      end: 1.0,
-    ).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeOutBack,
-      ),
+    _scaleAnimation = Tween<double>(begin: 0.72, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
     );
 
-    _fadeAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeIn,
-      ),
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeIn),
     );
 
     _controller.forward();
@@ -53,25 +42,12 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _bootstrapSession() async {
-    await SessionManager.instance.init();
-
-    bool hasValidSession = false;
-    bool isEmailVerified = true;
-    String? unverifiedEmail;
+    final auth = context.read<AuthProvider>();
     final delayFuture = Future.delayed(const Duration(seconds: 3));
-
-    if (SessionManager.instance.isLoggedIn) {
-      try {
-        final data = await ApiService.instance.getMe();
-        final user = data['user'] as Map<String, dynamic>?;
-        hasValidSession = true;
-        isEmailVerified = (user?['isEmailVerified'] as bool?) ?? true;
-        unverifiedEmail = user?['email'] as String?;
-      } catch (_) {
-        await SessionManager.instance.clearSession();
-        hasValidSession = false;
-      }
-    }
+    final user = await auth.checkSession();
+    final hasValidSession = user != null;
+    final isEmailVerified = (user?['isEmailVerified'] as bool?) ?? true;
+    final unverifiedEmail = user?['email'] as String?;
 
     await delayFuture;
     if (!mounted) return;
@@ -100,92 +76,101 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF191A20),
       body: Container(
         width: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF191A20),
-              Color(0xFF101827),
-              Color(0xFF191A20),
+        decoration: const BoxDecoration(gradient: AppTheme.darkGradient),
+        child: SafeArea(
+          child: Column(
+            children: [
+              const Spacer(),
+              ScaleTransition(
+                scale: _scaleAnimation,
+                child: FadeTransition(
+                  opacity: _fadeAnimation,
+                  child: Container(
+                    height: 98,
+                    width: 98,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(28),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF1F4FC2), Color(0xFF0E296B)],
+                      ),
+                      border: Border.all(
+                        color: AppTheme.accent.withValues(alpha: 0.65),
+                        width: 1.5,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.accent.withValues(alpha: 0.25),
+                          blurRadius: 36,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.diamond_rounded,
+                      color: AppTheme.accent,
+                      size: 50,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+              FadeTransition(
+                opacity: _fadeAnimation,
+                child: const Column(
+                  children: [
+                    Text(
+                      'CaratLens',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 34,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    SizedBox(height: 6),
+                    Text(
+                      'ASSAY VAULT',
+                      style: TextStyle(
+                        color: AppTheme.accent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              SizedBox(
+                width: 140,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    backgroundColor: Colors.white.withValues(alpha: 0.14),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      AppTheme.accent,
+                    ),
+                    minHeight: 4,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'AI JEWELLERY IDENTIFICATION',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.55),
+                  fontSize: 11,
+                  letterSpacing: 2,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 36),
             ],
           ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ScaleTransition(
-              scale: _scaleAnimation,
-              child: FadeTransition(
-                opacity: _fadeAnimation,
-                child: Container(
-                  height: 85,
-                  width: 85,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF003FAD),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.blue.withValues(alpha: 0.35),
-                        blurRadius: 25,
-                        spreadRadius: 3,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.diamond,
-                    color: Colors.white,
-                    size: 48,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 25),
-            FadeTransition(
-              opacity: _fadeAnimation,
-              child: const Text(
-                "CaratLens",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 30,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
-                ),
-              ),
-            ),
-            const SizedBox(height: 7),
-            const Text(
-              "ASSAY VAULT",
-              style: TextStyle(
-                color: Colors.white70,
-                fontSize: 11,
-                letterSpacing: 3,
-              ),
-            ),
-            const SizedBox(height: 45),
-            const SizedBox(
-              width: 100,
-              child: LinearProgressIndicator(
-                backgroundColor: Color(0xFF383B48),
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  Color(0xFF477BFF),
-                ),
-                minHeight: 3,
-              ),
-            ),
-            const SizedBox(height: 15),
-            const Text(
-              "AI JEWELLERY IDENTIFICATION",
-              style: TextStyle(
-                color: Colors.white54,
-                fontSize: 9,
-                letterSpacing: 1.5,
-              ),
-            ),
-          ],
         ),
       ),
     );

@@ -1,5 +1,6 @@
 const JewelleryItem = require('../models/JewelleryItem');
 const StockItem = require('../models/StockItem');
+const User = require('../models/User');
 const { formatRelativeTime } = require('../utils/tokenUtils');
 
 // GET /api/dashboard
@@ -7,10 +8,15 @@ const getDashboard = async (req, res, next) => {
   try {
     const userId = req.user._id;
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const admins = await User.find({ role: 'admin' }).select('_id');
+    const stockOwnerIds = [userId, ...admins.map((a) => a._id)];
 
     const [items, lowStockItems] = await Promise.all([
       JewelleryItem.find({ user: userId }).sort({ createdAt: -1 }),
-      StockItem.find({ user: userId, status: { $in: ['Critical', 'Low'] } }),
+      StockItem.find({
+        user: { $in: stockOwnerIds },
+        status: { $in: ['Critical', 'Low'] },
+      }),
     ]);
 
     const totalPieces = items.length;

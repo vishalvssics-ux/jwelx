@@ -33,6 +33,11 @@ const userSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    role: {
+      type: String,
+      enum: ['dealer', 'admin'],
+      default: 'dealer',
+    },
     vaultCode: {
       type: String,
       unique: true,
@@ -126,6 +131,7 @@ userSchema.methods.toSafeProfile = function () {
     email: this.email,
     phone: this.phone,
     vaultCode: this.vaultCode,
+    role: this.role || 'dealer',
     isEmailVerified: this.isEmailVerified,
     biometricEnabled: this.biometricEnabled,
     passwordUpdatedAt: this.passwordUpdatedAt,

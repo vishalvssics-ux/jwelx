@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_jewelix_/login/login.dart';
 import 'package:flutter_jewelix_/navigation/main_navigation_screen.dart';
+import 'package:flutter_jewelix_/providers/auth_provider.dart';
 import 'package:flutter_jewelix_/services/api_service.dart';
-import 'package:flutter_jewelix_/services/session_manager.dart';
+import 'package:flutter_jewelix_/theme/app_theme.dart';
+import 'package:provider/provider.dart';
 
 class EmailVerificationScreen extends StatefulWidget {
   final String? email;
@@ -25,21 +27,18 @@ class EmailVerificationScreen extends StatefulWidget {
 class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   final List<TextEditingController> otpControllers =
       List.generate(6, (index) => TextEditingController());
-
   final List<FocusNode> focusNodes = List.generate(6, (index) => FocusNode());
 
   late String email;
   String? devOtpHint;
-  bool isLoading = false;
 
   @override
   void initState() {
     super.initState();
+    final authEmail = context.read<AuthProvider>().email;
     email = (widget.email != null && widget.email!.isNotEmpty)
         ? widget.email!
-        : (SessionManager.instance.email.isNotEmpty
-            ? SessionManager.instance.email
-            : "elena@vance-estate.co.uk");
+        : authEmail;
     devOtpHint = widget.devOtpHint;
   }
 
@@ -48,7 +47,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? const Color(0xFFB91C1C) : null,
+        backgroundColor: isError ? AppTheme.danger : AppTheme.primary,
       ),
     );
   }
@@ -56,21 +55,20 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   Future<void> _handleVerify() async {
     final otp = otpControllers.map((e) => e.text).join();
     if (otp.length != 6) {
-      _showSnackBar("Please enter the 6-digit code", isError: true);
+      _showSnackBar('Please enter the 6-digit code', isError: true);
       return;
     }
 
-    setState(() => isLoading = true);
+    final auth = context.read<AuthProvider>();
     try {
       if (widget.isPasswordReset) {
-        await ApiService.instance.verifyResetOtp(email: email, otp: otp);
+        await auth.verifyResetOtp(email: email, otp: otp);
         if (!mounted) return;
-        setState(() => isLoading = false);
         await _showSetNewPasswordDialog(otp);
         return;
       }
 
-      await ApiService.instance.verifyEmail(email: email, otp: otp);
+      await auth.verifyEmail(email: email, otp: otp);
       if (!mounted) return;
 
       Navigator.pushAndRemoveUntil(
@@ -81,11 +79,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     } on ApiException catch (e) {
       _showSnackBar(e.message, isError: true);
     } catch (e) {
-      _showSnackBar("Verification failed: $e", isError: true);
-    } finally {
-      if (mounted) {
-        setState(() => isLoading = false);
-      }
+      _showSnackBar('Verification failed: $e', isError: true);
     }
   }
 
@@ -101,7 +95,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: const Text("Set New Password"),
+              title: const Text('Set New Password'),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -109,15 +103,15 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                     controller: passwordController,
                     obscureText: true,
                     decoration: const InputDecoration(
-                      labelText: "New password (8+ chars & 1 number)",
+                      labelText: 'New password (8+ chars & 1 number)',
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   TextField(
                     controller: confirmController,
                     obscureText: true,
                     decoration: const InputDecoration(
-                      labelText: "Confirm new password",
+                      labelText: 'Confirm new password',
                     ),
                   ),
                 ],
@@ -125,7 +119,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
               actions: [
                 TextButton(
                   onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                  child: const Text("Cancel"),
+                  child: const Text('Cancel'),
                 ),
                 ElevatedButton(
                   onPressed: saving
@@ -135,14 +129,14 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                           if (newPassword.length < 8 ||
                               !RegExp(r'\d').hasMatch(newPassword)) {
                             _showSnackBar(
-                              "Password must be 8+ characters with one number",
+                              'Password must be 8+ characters with one number',
                               isError: true,
                             );
                             return;
                           }
                           if (newPassword != confirmController.text) {
                             _showSnackBar(
-                              "Passwords do not match",
+                              'Passwords do not match',
                               isError: true,
                             );
                             return;
@@ -150,15 +144,15 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
                           setDialogState(() => saving = true);
                           try {
-                            await ApiService.instance.resetPassword(
-                              email: email,
-                              otp: otp,
-                              newPassword: newPassword,
-                            );
+                            await this.context.read<AuthProvider>().resetPassword(
+                                  email: email,
+                                  otp: otp,
+                                  newPassword: newPassword,
+                                );
                             if (!dialogContext.mounted) return;
                             Navigator.pop(dialogContext);
                             _showSnackBar(
-                              "Password reset successfully. Please sign in.",
+                              'Password reset successfully. Please sign in.',
                             );
                             if (!mounted) return;
                             Navigator.pushAndRemoveUntil(
@@ -175,11 +169,14 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                         },
                   child: saving
                       ? const SizedBox(
-                          height: 14,
-                          width: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          height: 16,
+                          width: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
                         )
-                      : const Text("Reset Password"),
+                      : const Text('Reset Password'),
                 ),
               ],
             );
@@ -193,25 +190,19 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   }
 
   Future<void> _handleResendCode() async {
-    setState(() => isLoading = true);
+    final auth = context.read<AuthProvider>();
     try {
       final response = widget.isPasswordReset
-          ? await ApiService.instance.forgotPassword(email: email)
-          : await ApiService.instance.resendOtp(email: email);
+          ? await auth.forgotPassword(email: email)
+          : await auth.resendOtp(email: email);
 
-      setState(() {
-        devOtpHint = response['devOtp']?.toString();
-      });
-
+      if (!mounted) return;
+      setState(() => devOtpHint = response['devOtp']?.toString());
       _showSnackBar(
-        (response['message'] as String?) ?? "Verification code sent",
+        (response['message'] as String?) ?? 'Verification code sent',
       );
     } on ApiException catch (e) {
       _showSnackBar(e.message, isError: true);
-    } finally {
-      if (mounted) {
-        setState(() => isLoading = false);
-      }
     }
   }
 
@@ -221,24 +212,22 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text("Change Email"),
+          title: const Text('Change Email'),
           content: TextField(
             controller: controller,
             keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(
-              hintText: "Enter new email",
-            ),
+            decoration: const InputDecoration(hintText: 'Enter new email'),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text("Cancel"),
+              child: const Text('Cancel'),
             ),
-            TextButton(
+            ElevatedButton(
               onPressed: () async {
                 final newEmail = controller.text.trim();
-                if (!newEmail.contains("@")) {
-                  _showSnackBar("Please enter a valid email", isError: true);
+                if (!newEmail.contains('@')) {
+                  _showSnackBar('Please enter a valid email', isError: true);
                   return;
                 }
                 Navigator.pop(dialogContext);
@@ -248,27 +237,25 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                   return;
                 }
 
-                setState(() => isLoading = true);
                 try {
-                  final response = await ApiService.instance.changeEmail(
-                    currentEmail: email,
-                    newEmail: newEmail,
-                  );
+                  final response = await context.read<AuthProvider>().changeEmail(
+                        currentEmail: email,
+                        newEmail: newEmail,
+                      );
+                  if (!mounted) return;
                   setState(() {
                     email = newEmail;
                     devOtpHint = response['devOtp']?.toString();
                   });
                   _showSnackBar(
                     (response['message'] as String?) ??
-                        "Email updated and new code sent",
+                        'Email updated and new code sent',
                   );
                 } on ApiException catch (e) {
                   _showSnackBar(e.message, isError: true);
-                } finally {
-                  if (mounted) setState(() => isLoading = false);
                 }
               },
-              child: const Text("Update"),
+              child: const Text('Update'),
             ),
           ],
         );
@@ -283,18 +270,18 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text("Contact Support"),
+          title: const Text('Contact Support'),
           content: TextField(
             controller: messageController,
             maxLines: 3,
             decoration: const InputDecoration(
-              hintText: "Describe your issue receiving the code...",
+              hintText: 'Describe your issue receiving the code...',
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text("Cancel"),
+              child: const Text('Cancel'),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -302,21 +289,22 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                 if (msg.isEmpty) return;
                 Navigator.pop(dialogContext);
                 try {
-                  final res = await ApiService.instance.createSupportTicket(
-                    email: email,
-                    subject: widget.isPasswordReset
-                        ? 'Password Recovery Support'
-                        : 'Email Verification Support',
-                    message: msg,
-                  );
+                  final res =
+                      await context.read<AuthProvider>().createSupportTicket(
+                            email: email,
+                            subject: widget.isPasswordReset
+                                ? 'Password Recovery Support'
+                                : 'Email Verification Support',
+                            message: msg,
+                          );
                   _showSnackBar(
-                    (res['message'] as String?) ?? "Support request submitted",
+                    (res['message'] as String?) ?? 'Support request submitted',
                   );
                 } on ApiException catch (e) {
                   _showSnackBar(e.message, isError: true);
                 }
               },
-              child: const Text("Send"),
+              child: const Text('Send'),
             ),
           ],
         );
@@ -327,353 +315,261 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isLoading = context.watch<AuthProvider>().isLoading;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF191A20),
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF191A20),
-        foregroundColor: Colors.white,
-        elevation: 0,
         title: Text(
-          widget.isPasswordReset ? "Verify Recovery Code" : "Email Verification",
-          style: const TextStyle(fontSize: 15),
+          widget.isPasswordReset ? 'Verify Code' : 'Email Verification',
         ),
       ),
       body: SafeArea(
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(14, 5, 14, 0),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF9F8FD),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 8),
-
-                      // Logo and App Name
-                      Row(
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      height: 54,
+                      width: 54,
+                      decoration: BoxDecoration(
+                        color: AppTheme.primarySoft,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(
+                        Icons.mark_email_read_outlined,
+                        color: AppTheme.primary,
+                        size: 28,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      widget.isPasswordReset
+                          ? 'Enter Recovery Code'
+                          : 'Verify Your Email',
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text.rich(
+                      TextSpan(
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.muted,
+                        ),
                         children: [
-                          Container(
-                            height: 26,
-                            width: 26,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF003FAD),
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: const Icon(
-                              Icons.diamond,
-                              color: Colors.white,
-                              size: 17,
+                          const TextSpan(text: 'Enter the 6-digit code sent to '),
+                          TextSpan(
+                            text: email,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.ink,
                             ),
                           ),
-                          const SizedBox(width: 7),
-                          const Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                        ],
+                      ),
+                    ),
+                    if (devOtpHint != null && devOtpHint!.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primarySoft,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Dev code: $devOtpHint',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: AppTheme.cardDecoration(radius: 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Verification code',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: List.generate(6, (index) {
+                              return Expanded(
+                                child: Container(
+                                  height: 52,
+                                  margin: EdgeInsets.only(
+                                    right: index < 5 ? 8 : 0,
+                                  ),
+                                  child: TextField(
+                                    controller: otpControllers[index],
+                                    focusNode: focusNodes[index],
+                                    enabled: !isLoading,
+                                    textAlign: TextAlign.center,
+                                    keyboardType: TextInputType.number,
+                                    maxLength: 1,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    style: const TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.ink,
+                                    ),
+                                    decoration: const InputDecoration(
+                                      counterText: '',
+                                      contentPadding: EdgeInsets.zero,
+                                    ),
+                                    onChanged: (value) {
+                                      if (value.isNotEmpty && index < 5) {
+                                        focusNodes[index + 1].requestFocus();
+                                      }
+                                      if (value.isEmpty && index > 0) {
+                                        focusNodes[index - 1].requestFocus();
+                                      }
+                                    },
+                                  ),
+                                ),
+                              );
+                            }),
+                          ),
+                          const SizedBox(height: 20),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: ElevatedButton(
+                              onPressed: isLoading ? null : _handleVerify,
+                              child: isLoading
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      widget.isPasswordReset
+                                          ? 'Verify & Reset Password'
+                                          : 'Verify Email Address',
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
                             children: [
-                              Text(
-                                "CaratLens",
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
+                              GestureDetector(
+                                onTap: isLoading ? null : _handleResendCode,
+                                child: const Text(
+                                  'Resend code',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppTheme.primaryLight,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
-                              Text(
-                                "ASSAY VAULT",
-                                style: TextStyle(
-                                  fontSize: 8,
-                                  color: Colors.grey,
-                                  letterSpacing: 1,
+                              const Spacer(),
+                              GestureDetector(
+                                onTap: isLoading
+                                    ? null
+                                    : _handleChangeEmailDialog,
+                                child: const Text(
+                                  'Change email',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppTheme.muted,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.all(5),
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Colors.grey.shade300,
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppTheme.accentSoft,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppTheme.accent.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.auto_awesome_outlined,
+                            size: 19,
+                            color: AppTheme.accent,
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Verified accounts unlock AI hallmark exports and real-time vault sync.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.ink,
                               ),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              "v4.2",
-                              style: TextStyle(fontSize: 9),
                             ),
                           ),
                         ],
                       ),
-
-                      const SizedBox(height: 12),
-
-                      GestureDetector(
-                        onTap: () => Navigator.pop(context),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.arrow_back, size: 12),
-                            SizedBox(width: 4),
-                            Text(
-                              "Back to sign in",
-                              style: TextStyle(fontSize: 10),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      Text(
-                        widget.isPasswordReset
-                            ? "Enter Recovery Code"
-                            : "Verify Your Email",
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF171B2B),
-                        ),
-                      ),
-
-                      const SizedBox(height: 5),
-
-                      const Text(
-                        "Enter the 6-digit code sent to",
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Colors.black54,
-                        ),
-                      ),
-
-                      Text(
-                        email,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                      ),
-
-                      if (devOtpHint != null && devOtpHint!.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          "Dev code: $devOtpHint",
-                          style: const TextStyle(
-                            fontSize: 9,
-                            color: Color(0xFF003FAD),
-                            fontWeight: FontWeight.bold,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              decoration: const BoxDecoration(
+                color: AppTheme.surface,
+                border: Border(top: BorderSide(color: AppTheme.border)),
+              ),
+              child: Center(
+                child: GestureDetector(
+                  onTap: _handleContactSupport,
+                  child: const Text.rich(
+                    TextSpan(
+                      style: TextStyle(fontSize: 13, color: AppTheme.muted),
+                      children: [
+                        TextSpan(text: 'Did not receive the email? '),
+                        TextSpan(
+                          text: 'Contact support',
+                          style: TextStyle(
+                            color: AppTheme.primary,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
-
-                      const SizedBox(height: 12),
-
-                      // OTP Form
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(7),
-                          border: Border.all(
-                            color: Colors.grey.shade300,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              "Verification code",
-                              style: TextStyle(fontSize: 10),
-                            ),
-                            const SizedBox(height: 8),
-
-                            Row(
-                              children: List.generate(6, (index) {
-                                return Expanded(
-                                  child: Container(
-                                    height: 35,
-                                    margin: const EdgeInsets.only(right: 4),
-                                    child: TextField(
-                                      controller: otpControllers[index],
-                                      focusNode: focusNodes[index],
-                                      enabled: !isLoading,
-                                      textAlign: TextAlign.center,
-                                      keyboardType: TextInputType.number,
-                                      maxLength: 1,
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.digitsOnly,
-                                      ],
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                      decoration: InputDecoration(
-                                        counterText: "",
-                                        contentPadding: EdgeInsets.zero,
-                                        border: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(4),
-                                        ),
-                                      ),
-                                      onChanged: (value) {
-                                        if (value.isNotEmpty && index < 5) {
-                                          focusNodes[index + 1].requestFocus();
-                                        }
-                                        if (value.isEmpty && index > 0) {
-                                          focusNodes[index - 1].requestFocus();
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                );
-                              }),
-                            ),
-
-                            const SizedBox(height: 9),
-
-                            SizedBox(
-                              width: double.infinity,
-                              height: 34,
-                              child: ElevatedButton(
-                                onPressed: isLoading ? null : _handleVerify,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF003FAD),
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                ),
-                                child: isLoading
-                                    ? const SizedBox(
-                                        height: 16,
-                                        width: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : Text(
-                                        widget.isPasswordReset
-                                            ? "Verify & Reset Password"
-                                            : "Verify Email Address",
-                                        style: const TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 9),
-
-                            Row(
-                              children: [
-                                GestureDetector(
-                                  onTap: isLoading ? null : _handleResendCode,
-                                  child: const Text(
-                                    "Resend code",
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      color: Color(0xFF003FAD),
-                                    ),
-                                  ),
-                                ),
-                                const Spacer(),
-                                GestureDetector(
-                                  onTap: isLoading
-                                      ? null
-                                      : _handleChangeEmailDialog,
-                                  child: const Text(
-                                    "Change email",
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      color: Colors.black54,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(9),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF3F0FC),
-                          border: Border.all(
-                            color: const Color(0xFFE0DCEC),
-                          ),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(
-                              Icons.mark_email_read_outlined,
-                              size: 14,
-                              color: Color(0xFFB58A40),
-                            ),
-                            SizedBox(width: 7),
-                            Expanded(
-                              child: Text(
-                                "Verified accounts unlock AI\n"
-                                "hallmark exports and vault sync.",
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  color: Colors.black54,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: const BoxDecoration(
-                  border: Border(
-                    top: BorderSide(
-                      color: Color(0xFFE0DFE5),
-                    ),
-                  ),
-                ),
-                child: Center(
-                  child: GestureDetector(
-                    onTap: _handleContactSupport,
-                    child: RichText(
-                      text: const TextSpan(
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Colors.black54,
-                        ),
-                        children: [
-                          TextSpan(text: "Did not receive the email? "),
-                          TextSpan(
-                            text: "Contact support",
-                            style: TextStyle(
-                              color: Color(0xFF003FAD),
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

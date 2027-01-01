@@ -48,7 +48,7 @@ const seedData = async () => {
         price: 4850,
         estimatedMin: 4600,
         estimatedMax: 5100,
-        currency: '£',
+        currency: '₹',
         aiConfidence: 98,
         isVerified: true,
         createdAt: new Date(now - 14 * 60 * 1000), // 14m ago

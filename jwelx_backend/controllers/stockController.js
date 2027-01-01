@@ -1,5 +1,12 @@
+const User = require('../models/User');
 const StockItem = require('../models/StockItem');
 const { formatRelativeTime } = require('../utils/tokenUtils');
+
+const getStockVisibilityQuery = async (userId) => {
+  const admins = await User.find({ role: 'admin' }).select('_id');
+  const ownerIds = [userId, ...admins.map((a) => a._id)];
+  return { user: { $in: ownerIds } };
+};
 
 const formatStockResponse = (item) => ({
   id: item._id,
@@ -23,7 +30,7 @@ const formatStockResponse = (item) => ({
 const getAllStock = async (req, res, next) => {
   try {
     const { filter, status, metal, q } = req.query;
-    const query = { user: req.user._id };
+    const query = await getStockVisibilityQuery(req.user._id);
 
     if (filter === 'critical' || status === 'Critical') {
       query.status = 'Critical';
@@ -62,9 +69,10 @@ const getAllStock = async (req, res, next) => {
 const getLowStock = async (req, res, next) => {
   try {
     const { filter = 'all' } = req.query;
+    const visibilityQuery = await getStockVisibilityQuery(req.user._id);
 
     const allAlerts = await StockItem.find({
-      user: req.user._id,
+      ...visibilityQuery,
       status: { $in: ['Critical', 'Low'] },
     }).sort({ quantity: 1 });
 
@@ -101,7 +109,8 @@ const getLowStock = async (req, res, next) => {
 // GET /api/stock/:id
 const getStockById = async (req, res, next) => {
   try {
-    const item = await StockItem.findOne({ _id: req.params.id, user: req.user._id });
+    const visibilityQuery = await getStockVisibilityQuery(req.user._id);
+    const item = await StockItem.findOne({ _id: req.params.id, ...visibilityQuery });
     if (!item) {
       return res.status(404).json({ success: false, message: 'Stock item not found' });
     }
@@ -169,7 +178,8 @@ const createStockItem = async (req, res, next) => {
 // PUT /api/stock/:id
 const updateStockItem = async (req, res, next) => {
   try {
-    const item = await StockItem.findOne({ _id: req.params.id, user: req.user._id });
+    const visibilityQuery = await getStockVisibilityQuery(req.user._id);
+    const item = await StockItem.findOne({ _id: req.params.id, ...visibilityQuery });
     if (!item) {
       return res.status(404).json({ success: false, message: 'Stock item not found' });
     }
@@ -197,7 +207,8 @@ const updateStockItem = async (req, res, next) => {
 const restockItem = async (req, res, next) => {
   try {
     const amount = Math.max(1, parseInt(req.body.quantity, 10) || 1);
-    const item = await StockItem.findOne({ _id: req.params.id, user: req.user._id });
+    const visibilityQuery = await getStockVisibilityQuery(req.user._id);
+    const item = await StockItem.findOne({ _id: req.params.id, ...visibilityQuery });
 
     if (!item) {
       return res.status(404).json({ success: false, message: 'Stock item not found' });
@@ -220,7 +231,8 @@ const restockItem = async (req, res, next) => {
 const recordSale = async (req, res, next) => {
   try {
     const amount = Math.max(1, parseInt(req.body.quantity, 10) || 1);
-    const item = await StockItem.findOne({ _id: req.params.id, user: req.user._id });
+    const visibilityQuery = await getStockVisibilityQuery(req.user._id);
+    const item = await StockItem.findOne({ _id: req.params.id, ...visibilityQuery });
 
     if (!item) {
       return res.status(404).json({ success: false, message: 'Stock item not found' });
@@ -243,7 +255,8 @@ const recordSale = async (req, res, next) => {
 // DELETE /api/stock/:id
 const deleteStockItem = async (req, res, next) => {
   try {
-    const item = await StockItem.findOneAndDelete({ _id: req.params.id, user: req.user._id });
+    const visibilityQuery = await getStockVisibilityQuery(req.user._id);
+    const item = await StockItem.findOneAndDelete({ _id: req.params.id, ...visibilityQuery });
     if (!item) {
       return res.status(404).json({ success: false, message: 'Stock item not found' });
     }

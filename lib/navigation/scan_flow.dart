@@ -10,9 +10,6 @@ import 'package:flutter_jewelix_/image%20screen/image_preview_screen.dart';
 class ScanFlow {
   ScanFlow._();
 
-  static const String sampleJewelleryUrl =
-      'https://images.unsplash.com/photo-1605100804763-247f67b3557e';
-
   /// Launches the camera capture flow and chains into preview, AI processing,
   /// and identification result. Loops back to camera if the user taps Retake.
   static Future<void> startCameraScan(

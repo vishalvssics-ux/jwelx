@@ -1,7 +1,10 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_jewelix_/providers/scan_provider.dart';
 import 'package:flutter_jewelix_/services/api_config.dart';
 import 'package:flutter_jewelix_/services/api_service.dart';
+import 'package:flutter_jewelix_/theme/app_theme.dart';
+import 'package:provider/provider.dart';
 
 class IdentificationResultScreen extends StatefulWidget {
   final String? imagePath;
@@ -26,9 +29,6 @@ class IdentificationResultScreen extends StatefulWidget {
 
 class _IdentificationResultScreenState
     extends State<IdentificationResultScreen> {
-  final Color primaryBlue = const Color(0xFF003FAD);
-  bool isSaving = false;
-
   Map<String, dynamic> get _resultMap {
     if (widget.scanData != null &&
         widget.scanData!['result'] is Map<String, dynamic>) {
@@ -39,22 +39,23 @@ class _IdentificationResultScreenState
 
   String get _matchLabel {
     final confidence =
-        _resultMap['matchConfidence'] ?? _resultMap['aiConfidence'] ?? 98;
-    return "$confidence% MATCH";
+        _resultMap['matchConfidence'] ?? _resultMap['aiConfidence'];
+    return confidence != null ? '$confidence% MATCH' : 'AI MATCH';
   }
 
   String get _subtitle {
     final explicit = _resultMap['subtitle'] as String?;
     if (explicit != null && explicit.isNotEmpty) return explicit;
-    final category = (_resultMap['category'] as String?) ?? 'ESTATE RING';
+    final category = (_resultMap['category'] as String?) ?? '';
     final era = (_resultMap['era'] as String?) ?? '';
-    return era.isNotEmpty ? "$category · $era" : category;
+    if (category.isNotEmpty && era.isNotEmpty) return '$category · $era';
+    return category.isNotEmpty ? category : era;
   }
 
   String get _title {
     return (_resultMap['title'] as String?) ??
         (_resultMap['name'] as String?) ??
-        "18k Ceylon Sapphire & Diamond Cluster";
+        'Jewellery Piece';
   }
 
   String get _estimatedPriceLabel {
@@ -65,26 +66,21 @@ class _IdentificationResultScreenState
     final minVal = _resultMap['estimatedMin'];
     final maxVal = _resultMap['estimatedMax'];
     if (minVal is num && maxVal is num && minVal > 0 && maxVal > 0) {
-      return "Est. $currency$minVal – $currency$maxVal";
+      return 'Est. $currency$minVal – $currency$maxVal';
     }
     final formatted = _resultMap['formattedPrice'] as String?;
     if (formatted != null && formatted.isNotEmpty) return formatted;
-    return "Est. £4,600 – £5,100";
+    return 'Pending valuation';
   }
 
   String get _metalPurity =>
       (_resultMap['metalPurity'] as String?) ??
       (_resultMap['metal'] as String?) ??
-      "18K GOLD (AU-750)";
+      '-';
 
-  String get _primaryStone =>
-      (_resultMap['primaryStone'] as String?) ?? "SAPPHIRE · 1.60 CT";
-
-  String get _accentStones =>
-      (_resultMap['accentStones'] as String?) ?? "12 DIAMONDS · 0.50 CT";
-
-  String get _hallmark =>
-      (_resultMap['hallmark'] as String?) ?? "LONDON · 1965";
+  String get _primaryStone => (_resultMap['primaryStone'] as String?) ?? '-';
+  String get _accentStones => (_resultMap['accentStones'] as String?) ?? '-';
+  String get _hallmark => (_resultMap['hallmark'] as String?) ?? '-';
 
   String? get _resolvedImage {
     final candidate = widget.imagePath ??
@@ -100,30 +96,30 @@ class _IdentificationResultScreenState
       return;
     }
 
-    setState(() => isSaving = true);
+    final scanProvider = context.read<ScanProvider>();
     try {
       final scanId = widget.scanData?['_id']?.toString();
       if (scanId != null && scanId.isNotEmpty) {
-        await ApiService.instance.saveScanToVault(
+        await scanProvider.saveScanToVault(
           scanId,
           stockItemId: widget.stockItemId,
         );
       } else {
-        await ApiService.instance.createJewellery({
+        await scanProvider.saveJewelleryDirect({
           'name': (_resultMap['shortName'] as String?) ?? _title,
           'title': _title,
-          'category': (_resultMap['category'] as String?) ?? 'ESTATE RING',
+          'category': (_resultMap['category'] as String?) ?? '',
           'era': (_resultMap['era'] as String?) ?? '',
-          'metal': (_resultMap['metalCode'] as String?) ?? 'AU-750',
+          'metal': (_resultMap['metalCode'] as String?) ?? '',
           'metalPurity': _metalPurity,
-          'weight': (_resultMap['weight'] as String?) ?? '2.10 CT',
+          'weight': (_resultMap['weight'] as String?) ?? '',
           'primaryStone': _primaryStone,
           'accentStones': _accentStones,
           'hallmark': _hallmark,
-          'price': _resultMap['recommendedPrice'] ?? 4850,
-          'estimatedMin': _resultMap['estimatedMin'] ?? 4600,
-          'estimatedMax': _resultMap['estimatedMax'] ?? 5100,
-          'aiConfidence': _resultMap['matchConfidence'] ?? 98,
+          'price': _resultMap['recommendedPrice'] ?? 0,
+          'estimatedMin': _resultMap['estimatedMin'] ?? 0,
+          'estimatedMax': _resultMap['estimatedMax'] ?? 0,
+          'aiConfidence': _resultMap['matchConfidence'] ?? 0,
           'imageUrl': _resolvedImage ?? '',
         });
       }
@@ -133,8 +129,8 @@ class _IdentificationResultScreenState
         SnackBar(
           content: Text(
             widget.stockItemId != null
-                ? "Piece saved to Vault & stock restocked!"
-                : "Jewellery saved to Vault!",
+                ? 'Piece saved to Vault & stock restocked!'
+                : 'Jewellery saved to Vault!',
           ),
         ),
       );
@@ -144,153 +140,127 @@ class _IdentificationResultScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(e.message),
-            backgroundColor: const Color(0xFFB91C1C),
+            backgroundColor: AppTheme.danger,
           ),
         );
       }
-    } finally {
-      if (mounted) setState(() => isSaving = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isSaving = context.watch<ScanProvider>().isSaving;
     final displayImage = _resolvedImage;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF191A20),
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF191A20),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: const Text(
-          "Identification Result",
-          style: TextStyle(fontSize: 15),
-        ),
+        title: const Text('Identification Result'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.accentSoft,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(
+                    color: AppTheme.accent.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Text(
+                  _matchLabel,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.accent,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(12, 2, 12, 5),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF9F8FD),
-            borderRadius: BorderRadius.circular(10),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           child: Column(
             children: [
-              // Header
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back, size: 18),
-                  ),
-                  const Expanded(
-                    child: Text(
-                      "Identification Result",
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F1FA),
-                      border: Border.all(color: Colors.grey.shade300),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      _matchLabel,
-                      style: const TextStyle(
-                        fontSize: 8,
-                        color: Color(0xFF003FAD),
-                        letterSpacing: 0.3,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const Divider(height: 10),
-              const SizedBox(height: 5),
-
-              // Jewellery Identification Card
+              // Piece Summary Card
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: Colors.grey.shade300),
-                  borderRadius: BorderRadius.circular(6),
-                ),
+                padding: const EdgeInsets.all(14),
+                decoration: AppTheme.cardDecoration(radius: 20),
                 child: Row(
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(14),
                       child: Container(
-                        height: 64,
-                        width: 64,
-                        color: const Color(0xFFE2E6E8),
+                        height: 76,
+                        width: 76,
+                        color: AppTheme.primarySoft,
                         child: displayImage != null && displayImage.isNotEmpty
                             ? (displayImage.startsWith('http')
                                 ? Image.network(
                                     displayImage,
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) => const Icon(
-                                      Icons.diamond,
-                                      size: 35,
-                                      color: Color(0xFF65758B),
+                                      Icons.diamond_outlined,
+                                      size: 36,
+                                      color: AppTheme.primary,
                                     ),
                                   )
                                 : Image.file(
                                     File(displayImage),
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) => const Icon(
-                                      Icons.diamond,
-                                      size: 35,
-                                      color: Color(0xFF65758B),
+                                      Icons.diamond_outlined,
+                                      size: 36,
+                                      color: AppTheme.primary,
                                     ),
                                   ))
                             : const Icon(
-                                Icons.diamond,
-                                size: 35,
-                                color: Color(0xFF65758B),
+                                Icons.diamond_outlined,
+                                size: 36,
+                                color: AppTheme.primary,
                               ),
                       ),
                     ),
-                    const SizedBox(width: 9),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            _subtitle,
-                            style: const TextStyle(
-                              fontSize: 9,
-                              color: Color(0xFF827448),
-                              letterSpacing: 0.5,
+                          if (_subtitle.isNotEmpty)
+                            Text(
+                              _subtitle,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppTheme.accent,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.4,
+                              ),
                             ),
-                          ),
                           const SizedBox(height: 4),
                           Text(
                             _title,
                             style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.ink,
                             ),
                           ),
-                          const SizedBox(height: 5),
+                          const SizedBox(height: 6),
                           Text(
                             _estimatedPriceLabel,
                             style: const TextStyle(
-                              fontSize: 10,
-                              color: Color(0xFF003FAD),
-                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: AppTheme.primaryLight,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
@@ -300,48 +270,45 @@ class _IdentificationResultScreenState
                 ),
               ),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
 
-              // AI Appraisal Breakdown
+              // AI Appraisal Breakdown Grid
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: Colors.grey.shade300),
-                  borderRadius: BorderRadius.circular(6),
-                ),
+                padding: const EdgeInsets.all(16),
+                decoration: AppTheme.cardDecoration(radius: 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      "AI Appraisal Breakdown",
+                      'AI Appraisal Breakdown',
                       style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.ink,
                       ),
                     ),
-                    const SizedBox(height: 9),
+                    const SizedBox(height: 14),
                     Row(
                       children: [
                         Expanded(
-                          child: appraisalBox("Metal & Purity", _metalPurity),
+                          child: _appraisalBox('Metal & Purity', _metalPurity),
                         ),
-                        const SizedBox(width: 7),
+                        const SizedBox(width: 10),
                         Expanded(
-                          child: appraisalBox("Primary Stone", _primaryStone),
+                          child: _appraisalBox('Primary Stone', _primaryStone),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 7),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
-                          child: appraisalBox("Accent Stones", _accentStones),
+                          child: _appraisalBox('Accent Stones', _accentStones),
                         ),
-                        const SizedBox(width: 7),
+                        const SizedBox(width: 10),
                         Expanded(
-                          child: appraisalBox("Hallmark", _hallmark),
+                          child: _appraisalBox('Hallmark', _hallmark),
                         ),
                       ],
                     ),
@@ -350,60 +317,35 @@ class _IdentificationResultScreenState
               ),
 
               const Spacer(),
-              const Divider(),
-              const SizedBox(height: 5),
 
-              // Bottom Buttons
               Row(
                 children: [
                   Expanded(
                     child: SizedBox(
-                      height: 39,
+                      height: 50,
                       child: OutlinedButton(
                         onPressed: isSaving
                             ? null
-                            : () {
-                                if (widget.isAlreadySaved) {
-                                  Navigator.pop(context);
-                                } else {
-                                  Navigator.pop(context, 'scan_another');
-                                }
-                              },
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.black87,
-                          backgroundColor: Colors.white,
-                          side: BorderSide(color: Colors.grey.shade300),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
+                            : () => Navigator.pop(
+                                  context,
+                                  widget.isAlreadySaved ? null : 'scan_another',
+                                ),
                         child: Text(
-                          widget.isAlreadySaved ? "Back to Home" : "Scan Another",
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
+                          widget.isAlreadySaved ? 'Back' : 'Scan Another',
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: SizedBox(
-                      height: 39,
+                      height: 50,
                       child: ElevatedButton(
                         onPressed: isSaving ? null : _handleSaveToVault,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryBlue,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
                         child: isSaving
                             ? const SizedBox(
-                                height: 16,
-                                width: 16,
+                                height: 20,
+                                width: 20,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   color: Colors.white,
@@ -411,14 +353,10 @@ class _IdentificationResultScreenState
                               )
                             : Text(
                                 widget.isAlreadySaved
-                                    ? "Saved in Vault"
+                                    ? 'Saved in Vault'
                                     : (widget.stockItemId != null
-                                        ? "Save & Restock"
-                                        : "Save to Vault"),
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                                        ? 'Save & Restock'
+                                        : 'Save to Vault'),
                               ),
                       ),
                     ),
@@ -432,22 +370,27 @@ class _IdentificationResultScreenState
     );
   }
 
-  Widget appraisalBox(String title, String value) {
+  Widget _appraisalBox(String title, String value) {
     return Container(
-      height: 43,
-      padding: const EdgeInsets.all(7),
+      constraints: const BoxConstraints(minHeight: 62),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF3F2FA),
-        border: Border.all(color: const Color(0xFFE1DFEA)),
-        borderRadius: BorderRadius.circular(3),
+        color: AppTheme.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             title,
-            style: const TextStyle(fontSize: 8, color: Colors.black54),
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppTheme.muted,
+              fontWeight: FontWeight.w500,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -455,9 +398,9 @@ class _IdentificationResultScreenState
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 8,
-              color: Colors.black87,
-              fontFamily: 'monospace',
+              fontSize: 12,
+              color: AppTheme.ink,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],

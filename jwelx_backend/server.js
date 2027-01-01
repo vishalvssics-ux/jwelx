@@ -17,6 +17,7 @@ const jewelleryRoutes = require('./routes/jewelleryRoutes');
 const stockRoutes = require('./routes/stockRoutes');
 const scanRoutes = require('./routes/scanRoutes');
 const supportRoutes = require('./routes/supportRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
 
@@ -46,6 +47,7 @@ app.get('/', (req, res) => {
       stock: '/api/stock',
       scans: '/api/scans',
       support: '/api/support',
+      admin: '/api/admin',
     },
   });
 });
@@ -75,6 +77,7 @@ app.use('/api/jewellery', jewelleryRoutes);
 app.use('/api/stock', stockRoutes);
 app.use('/api/scans', scanRoutes);
 app.use('/api/support', supportRoutes);
+app.use('/api/admin', adminRoutes);
 
 // 404 & Error handling middleware
 app.use(notFound);

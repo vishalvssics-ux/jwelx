@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_jewelix_/navigation/main_navigation_screen.dart';
 import 'package:flutter_jewelix_/navigation/scan_flow.dart';
-import 'package:flutter_jewelix_/profile%20management/profile_management.dart';
+import 'package:flutter_jewelix_/providers/stock_provider.dart';
 import 'package:flutter_jewelix_/services/api_service.dart';
-import 'package:flutter_jewelix_/services/session_manager.dart';
+import 'package:flutter_jewelix_/theme/app_theme.dart';
+import 'package:provider/provider.dart';
 
 class LowStockScreen extends StatefulWidget {
   final bool showShell;
@@ -20,104 +20,31 @@ class LowStockScreen extends StatefulWidget {
 }
 
 class _LowStockScreenState extends State<LowStockScreen> {
-  int selectedFilter = 0;
-  int selectedNav = 2;
-
-  final Color primaryBlue = const Color(0xFF003FAD);
-
-  bool isLoading = true;
-  String? errorMessage;
-  int totalAlerts = 0;
-  int criticalCount = 0;
-  int gold18kCount = 0;
-  List<Map<String, dynamic>> stockItems = [];
-
-  static const List<String> _filterKeys = ['all', 'critical', 'gold18k'];
-
   @override
   void initState() {
     super.initState();
-    SessionManager.instance.vaultRefreshNotifier.addListener(_onVaultRefresh);
-    _loadLowStock();
-  }
-
-  @override
-  void dispose() {
-    SessionManager.instance.vaultRefreshNotifier.removeListener(_onVaultRefresh);
-    super.dispose();
-  }
-
-  void _onVaultRefresh() {
-    _loadLowStock(silent: true);
-  }
-
-  Future<void> _loadLowStock({bool silent = false}) async {
-    if (!silent && mounted) {
-      setState(() {
-        isLoading = true;
-        errorMessage = null;
-      });
-    }
-
-    try {
-      final data = await ApiService.instance.getLowStock(
-        filter: _filterKeys[selectedFilter],
-      );
-      if (!mounted) return;
-
-      final summary = data['summary'] as Map<String, dynamic>?;
-      final itemsRaw = (data['items'] as List<dynamic>?) ?? [];
-
-      setState(() {
-        totalAlerts = (summary?['totalAlerts'] as int?) ?? itemsRaw.length;
-        criticalCount = (summary?['criticalCount'] as int?) ?? 0;
-        gold18kCount = (summary?['gold18kCount'] as int?) ?? 0;
-        stockItems =
-            itemsRaw.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        isLoading = false;
-        errorMessage = null;
-      });
-    } on ApiException catch (e) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        setState(() {
-          isLoading = false;
-          errorMessage = e.message;
-        });
+        context.read<StockProvider>().loadLowStock();
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-          errorMessage = e.toString();
-        });
-      }
-    }
+    });
+  }
+
+  Future<void> _loadLowStock() {
+    return context.read<StockProvider>().loadLowStock();
   }
 
   IconData _resolveIcon(String? iconName) {
     switch (iconName) {
       case 'watch_outlined':
-        return Icons.watch_outlined;
+        return Icons.watch_rounded;
       case 'earbuds_outlined':
-        return Icons.earbuds_outlined;
+        return Icons.earbuds_rounded;
       case 'diamond_outlined':
         return Icons.diamond_outlined;
       default:
-        return Icons.diamond;
+        return Icons.diamond_rounded;
     }
-  }
-
-  void _navigateToTab(int index) {
-    if (widget.onTabSelected != null) {
-      widget.onTabSelected!(index);
-      return;
-    }
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => MainNavigationScreen(initialIndex: index),
-      ),
-    );
   }
 
   Future<void> _showAddSkuDialog() async {
@@ -130,7 +57,11 @@ class _LowStockScreenState extends State<LowStockScreen> {
       {'label': '18k Gold (AU-750)', 'metal': '18k Gold', 'code': 'AU-750'},
       {'label': 'Platinum (PT-950)', 'metal': 'Platinum', 'code': 'PT-950'},
       {'label': '14k Gold (AU-585)', 'metal': '14k Gold', 'code': 'AU-585'},
-      {'label': 'Sterling Silver (AG-925)', 'metal': 'Sterling Silver', 'code': 'AG-925'},
+      {
+        'label': 'Sterling Silver (AG-925)',
+        'metal': 'Sterling Silver',
+        'code': 'AG-925',
+      },
     ];
     int selectedMetalIndex = 0;
 
@@ -140,25 +71,26 @@ class _LowStockScreenState extends State<LowStockScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: const Text("Add Stock SKU"),
+              title: const Text('Add Stock SKU'),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     TextField(
                       controller: nameController,
-                      decoration: const InputDecoration(labelText: "Item name"),
+                      decoration: const InputDecoration(labelText: 'Item name'),
                     ),
+                    const SizedBox(height: 10),
                     TextField(
                       controller: skuController,
                       decoration: const InputDecoration(
-                        labelText: "SKU (e.g. SKU-RNG-750)",
+                        labelText: 'SKU (e.g. SKU-RNG-750)',
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     DropdownButtonFormField<int>(
-                      value: selectedMetalIndex,
-                      decoration: const InputDecoration(labelText: "Metal"),
+                      initialValue: selectedMetalIndex,
+                      decoration: const InputDecoration(labelText: 'Metal'),
                       items: List.generate(
                         metalOptions.length,
                         (i) => DropdownMenuItem<int>(
@@ -172,15 +104,27 @@ class _LowStockScreenState extends State<LowStockScreen> {
                         }
                       },
                     ),
-                    TextField(
-                      controller: qtyController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: "Current qty"),
-                    ),
-                    TextField(
-                      controller: minController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: "Min threshold"),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: qtyController,
+                            keyboardType: TextInputType.number,
+                            decoration:
+                                const InputDecoration(labelText: 'Current qty'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: minController,
+                            keyboardType: TextInputType.number,
+                            decoration:
+                                const InputDecoration(labelText: 'Min limit'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -188,7 +132,7 @@ class _LowStockScreenState extends State<LowStockScreen> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text("Cancel"),
+                  child: const Text('Cancel'),
                 ),
                 ElevatedButton(
                   onPressed: () async {
@@ -199,7 +143,7 @@ class _LowStockScreenState extends State<LowStockScreen> {
                     final chosen = metalOptions[selectedMetalIndex];
                     Navigator.pop(dialogContext);
                     try {
-                      await ApiService.instance.createStockItem({
+                      await this.context.read<StockProvider>().createStockItem({
                         'name': nameController.text.trim(),
                         'sku': skuController.text.trim(),
                         'metal': chosen['metal'],
@@ -209,7 +153,7 @@ class _LowStockScreenState extends State<LowStockScreen> {
                       });
                       if (mounted) {
                         ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(content: Text("Stock SKU added")),
+                          const SnackBar(content: Text('Stock SKU added')),
                         );
                       }
                     } on ApiException catch (e) {
@@ -220,7 +164,7 @@ class _LowStockScreenState extends State<LowStockScreen> {
                       }
                     }
                   },
-                  child: const Text("Add SKU"),
+                  child: const Text('Add SKU'),
                 ),
               ],
             );
@@ -237,277 +181,242 @@ class _LowStockScreenState extends State<LowStockScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final session = SessionManager.instance;
-    final content = Container(
-      margin: const EdgeInsets.fromLTRB(12, 2, 12, 0),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF9F8FD),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        children: [
-          // Header
-          Row(
+    final stock = context.watch<StockProvider>();
+    final isLoading = stock.isLoading;
+    final errorMessage = stock.errorMessage;
+    final totalAlerts = stock.totalAlerts;
+    final criticalCount = stock.criticalCount;
+    final gold18kCount = stock.gold18kCount;
+    final stockItems = stock.items;
+
+    final body = Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                height: 28,
-                width: 28,
-                decoration: BoxDecoration(
-                  color: primaryBlue,
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: const Icon(Icons.diamond, color: Colors.white, size: 18),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "CaratLens",
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      session.headerSubtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 8,
-                        color: Colors.black54,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: "Add SKU",
-                onPressed: _showAddSkuDialog,
-                icon: const Icon(Icons.add_circle_outline, size: 18),
-              ),
-              InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ProfileScreen()),
-                  );
-                },
-                child: CircleAvatar(
-                  radius: 14,
-                  backgroundColor: const Color(0xFFF0EFF7),
-                  child: Text(
-                    session.initials,
-                    style: const TextStyle(fontSize: 9, color: Colors.black87),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const Divider(height: 18),
-
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  "Low Stock Overview",
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ),
-              Text(
-                "$totalAlerts ALERTS",
-                style: const TextStyle(
-                  color: Color(0xFFB91C1C),
-                  fontSize: 9,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 7),
-
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              "Categories and staple SKUs below your minimum "
-              "counter threshold.",
-              style: TextStyle(fontSize: 10, color: Colors.black54),
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // Filter Buttons
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                filterButton("All ($totalAlerts)", 0),
-                const SizedBox(width: 6),
-                filterButton("Critical ($criticalCount)", 1),
-                const SizedBox(width: 6),
-                filterButton("18k Gold ($gold18kCount)", 2),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          if (errorMessage != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                errorMessage!,
-                style: const TextStyle(fontSize: 10, color: Color(0xFFB91C1C)),
-              ),
-            ),
-
-          // Stock List
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: _loadLowStock,
-              color: primaryBlue,
-              child: isLoading
-                  ? const Center(
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Color(0xFF003FAD),
-                      ),
-                    )
-                  : stockItems.isEmpty
-                      ? ListView(
-                          children: const [
-                            SizedBox(height: 50),
-                            Center(
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Text(
+                              'Low Stock Alerts',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.ink,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: totalAlerts > 0
+                                    ? AppTheme.dangerSoft
+                                    : AppTheme.successSoft,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
                               child: Text(
-                                "All stock thresholds healthy!",
+                                '$totalAlerts',
                                 style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: totalAlerts > 0
+                                      ? AppTheme.danger
+                                      : AppTheme.success,
                                 ),
                               ),
                             ),
                           ],
-                        )
-                      : ListView.builder(
-                          padding: EdgeInsets.zero,
-                          itemCount: stockItems.length,
-                          itemBuilder: (context, index) {
-                            return stockCard(stockItems[index]);
-                          },
                         ),
-            ),
-          ),
-
-          if (widget.showShell)
-            Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: Color(0xFFE0DFE5))),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  bottomNavItem(Icons.dashboard_outlined, "Dashboard", 0),
-                  bottomNavItem(Icons.center_focus_strong, "Scan", 1),
-                  bottomNavItem(Icons.inventory_2, "Low Stock", 2),
-                  bottomNavItem(Icons.access_time, "Recent", 3),
+                        const SizedBox(height: 3),
+                        const Text(
+                          'SKUs below your minimum counter threshold.',
+                          style: TextStyle(fontSize: 12, color: AppTheme.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: _showAddSkuDialog,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.primarySoft,
+                      foregroundColor: AppTheme.primary,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                    ),
+                  ),
                 ],
               ),
-            ),
-        ],
-      ),
+              const SizedBox(height: 14),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _filterChip('All ($totalAlerts)', 0),
+                    const SizedBox(width: 8),
+                    _filterChip('Critical ($criticalCount)', 1),
+                    const SizedBox(width: 8),
+                    _filterChip('18k Gold ($gold18kCount)', 2),
+                  ],
+                ),
+              ),
+              if (errorMessage != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.dangerSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    errorMessage,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.danger,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _loadLowStock,
+            color: AppTheme.primary,
+            child: isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: AppTheme.primary,
+                    ),
+                  )
+                : stockItems.isEmpty
+                    ? ListView(
+                        padding: const EdgeInsets.all(24),
+                        children: [
+                          const SizedBox(height: 40),
+                          Container(
+                            padding: const EdgeInsets.all(28),
+                            decoration: AppTheme.cardDecoration(),
+                            child: const Column(
+                              children: [
+                                Icon(
+                                  Icons.check_circle_outline_rounded,
+                                  size: 42,
+                                  color: AppTheme.success,
+                                ),
+                                SizedBox(height: 12),
+                                Text(
+                                  'All stock thresholds healthy!',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.ink,
+                                  ),
+                                ),
+                                SizedBox(height: 4),
+                                Text(
+                                  'Pull down to refresh or add a new SKU above.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                        itemCount: stockItems.length,
+                        itemBuilder: (context, index) =>
+                            _stockCard(stockItems[index]),
+                      ),
+          ),
+        ),
+      ],
     );
 
-    if (!widget.showShell) {
-      return content;
-    }
+    if (!widget.showShell) return body;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF191A20),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF191A20),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: const Text(
-          "Low Stock Overview",
-          style: TextStyle(fontSize: 15),
-        ),
-      ),
-      body: SafeArea(child: content),
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(title: const Text('Low Stock Overview')),
+      body: SafeArea(child: body),
     );
   }
 
-  Widget filterButton(String title, int index) {
-    final selected = selectedFilter == index;
-    return GestureDetector(
-      onTap: () {
-        if (selectedFilter == index) return;
-        setState(() => selectedFilter = index);
-        _loadLowStock();
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected ? primaryBlue : Colors.white,
-          border: Border.all(
-            color: selected ? primaryBlue : Colors.grey.shade300,
-          ),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 9,
-            color: selected ? Colors.white : Colors.black87,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
+  Widget _filterChip(String title, int index) {
+    final selected = context.watch<StockProvider>().selectedFilter == index;
+    return ChoiceChip(
+      label: Text(title),
+      selected: selected,
+      onSelected: (_) => context.read<StockProvider>().setFilter(index),
+      selectedColor: AppTheme.primary,
+      backgroundColor: AppTheme.surface,
+      side: BorderSide(color: selected ? AppTheme.primary : AppTheme.border),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: selected ? Colors.white : AppTheme.ink,
       ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+      showCheckmark: false,
     );
   }
 
-  Widget stockCard(Map<String, dynamic> item) {
+  Widget _stockCard(Map<String, dynamic> item) {
     final status = (item['status'] as String?) ?? 'Low';
     final critical = status == 'Critical';
     final name = (item['name'] as String?) ?? 'Stock Item';
     final sku = (item['sku'] as String?) ?? 'SKU';
-    final quantity = item['quantity'] ?? 0;
-    final minimum = item['minimum'] ?? 5;
+    final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
+    final minimum = ((item['minimum'] as num?)?.toDouble() ?? 5).clamp(1, 9999);
+    final ratio = (quantity / minimum).clamp(0.0, 1.0);
     final lastSold = (item['lastSold'] as String?) ?? 'Recently';
 
+    final statusColor = critical ? AppTheme.danger : AppTheme.warning;
+    final statusBg = critical ? AppTheme.dangerSoft : AppTheme.warningSoft;
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 9),
-      padding: const EdgeInsets.all(9),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: Colors.grey.shade300),
-        borderRadius: BorderRadius.circular(7),
-      ),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: AppTheme.cardDecoration(),
       child: Column(
         children: [
           Row(
             children: [
               Container(
-                height: 43,
-                width: 43,
+                height: 48,
+                width: 48,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE3E6E9),
-                  borderRadius: BorderRadius.circular(4),
+                  color: statusBg,
+                  borderRadius: BorderRadius.circular(13),
                 ),
                 child: Icon(
                   _resolveIcon(item['iconName'] as String?),
-                  size: 25,
-                  color: const Color(0xFF66758A),
+                  size: 24,
+                  color: statusColor,
                 ),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -515,60 +424,78 @@ class _LowStockScreenState extends State<LowStockScreen> {
                     Text(
                       name,
                       style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.ink,
                       ),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 3),
                     Text(
-                      "$sku · $quantity LEFT (MIN $minimum)",
+                      '$sku · ${quantity.toInt()} left (min ${minimum.toInt()})',
                       style: const TextStyle(
-                        fontSize: 8,
-                        color: Colors.black54,
+                        fontSize: 11.5,
+                        color: AppTheme.muted,
                       ),
                     ),
                   ],
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: critical
-                      ? const Color(0xFFFADADA)
-                      : const Color(0xFFFFE4AE),
-                  borderRadius: BorderRadius.circular(3),
+                  color: statusBg,
+                  borderRadius: BorderRadius.circular(99),
                 ),
                 child: Text(
                   status,
                   style: TextStyle(
-                    fontSize: 9,
-                    color: critical
-                        ? const Color(0xFFB91C1C)
-                        : const Color(0xFF9A5A00),
+                    fontSize: 11,
+                    color: statusColor,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 9),
-          const Divider(height: 1),
-          const SizedBox(height: 7),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: ratio,
+              minHeight: 6,
+              backgroundColor: const Color(0xFFEDF0F7),
+              valueColor: AlwaysStoppedAnimation<Color>(statusColor),
+            ),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: Text(
                   lastSold,
-                  style: const TextStyle(fontSize: 9, color: Colors.black54),
+                  style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
                 ),
               ),
-              GestureDetector(
-                onTap: () => showRestockDialog(item),
-                child: const Text(
-                  "Restock via Scan",
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: Color(0xFF003FAD),
-                    fontWeight: FontWeight.bold,
+              InkWell(
+                onTap: () => _showRestockDialog(item),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primarySoft,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'Manage / Restock',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
@@ -579,15 +506,15 @@ class _LowStockScreenState extends State<LowStockScreen> {
     );
   }
 
-  void showRestockDialog(Map<String, dynamic> item) {
+  void _showRestockDialog(Map<String, dynamic> item) {
     final stockId = item['id']?.toString();
     showDialog(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text("Manage Stock Item"),
+          title: Text((item['name'] as String?) ?? 'Manage Stock Item'),
           content: Text(
-            "Scan a new ${item['name']}, restock +1, record a sale (-1), or remove this SKU.",
+            'Scan a new ${item['name']}, restock +1, record a sale (-1), or remove this SKU.',
           ),
           actions: [
             if (stockId != null)
@@ -595,10 +522,12 @@ class _LowStockScreenState extends State<LowStockScreen> {
                 onPressed: () async {
                   Navigator.pop(dialogContext);
                   try {
-                    await ApiService.instance.deleteStockItem(stockId);
+                    await context
+                        .read<StockProvider>()
+                        .deleteStockItem(stockId);
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text("Stock SKU deleted")),
+                        const SnackBar(content: Text('Stock SKU deleted')),
                       );
                     }
                   } on ApiException catch (e) {
@@ -610,8 +539,8 @@ class _LowStockScreenState extends State<LowStockScreen> {
                   }
                 },
                 child: const Text(
-                  "Delete",
-                  style: TextStyle(color: Colors.red),
+                  'Delete',
+                  style: TextStyle(color: AppTheme.danger),
                 ),
               ),
             if (stockId != null)
@@ -619,15 +548,14 @@ class _LowStockScreenState extends State<LowStockScreen> {
                 onPressed: () async {
                   Navigator.pop(dialogContext);
                   try {
-                    final res = await ApiService.instance.recordSale(
-                      stockId,
-                      quantity: 1,
-                    );
+                    final res = await context
+                        .read<StockProvider>()
+                        .recordSale(stockId, quantity: 1);
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            (res['message'] as String?) ?? "Sale recorded",
+                            (res['message'] as String?) ?? 'Sale recorded',
                           ),
                         ),
                       );
@@ -640,22 +568,21 @@ class _LowStockScreenState extends State<LowStockScreen> {
                     }
                   }
                 },
-                child: const Text("-1 Sold"),
+                child: const Text('-1 Sold'),
               ),
             if (stockId != null)
               OutlinedButton(
                 onPressed: () async {
                   Navigator.pop(dialogContext);
                   try {
-                    final res = await ApiService.instance.restockItem(
-                      stockId,
-                      quantity: 1,
-                    );
+                    final res = await context
+                        .read<StockProvider>()
+                        .restockItem(stockId, quantity: 1);
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            (res['message'] as String?) ?? "Stock updated",
+                            (res['message'] as String?) ?? 'Stock updated',
                           ),
                         ),
                       );
@@ -668,53 +595,18 @@ class _LowStockScreenState extends State<LowStockScreen> {
                     }
                   }
                 },
-                child: const Text("+1 Restock"),
+                child: const Text('+1 Restock'),
               ),
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(dialogContext);
-                ScanFlow.startCameraScan(
-                  context,
-                  stockItemId: stockId,
-                );
+                ScanFlow.startCameraScan(context, stockItemId: stockId);
               },
-              child: const Text("Scan Piece"),
+              child: const Text('Scan Piece'),
             ),
           ],
         );
       },
-    );
-  }
-
-  Widget bottomNavItem(IconData icon, String label, int index) {
-    final selected = selectedNav == index;
-    return InkWell(
-      onTap: () {
-        setState(() => selectedNav = index);
-        if (index != 2) _navigateToTab(index);
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 5),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color: selected ? primaryBlue : Colors.black54,
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 8,
-                color: selected ? primaryBlue : Colors.black54,
-                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

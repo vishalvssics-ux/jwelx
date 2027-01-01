@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_jewelix_/email%20verification/email_verification.dart';
+import 'package:flutter_jewelix_/providers/auth_provider.dart';
 import 'package:flutter_jewelix_/services/api_service.dart';
+import 'package:flutter_jewelix_/theme/app_theme.dart';
+import 'package:provider/provider.dart';
 
 class RegistrationScreen extends StatefulWidget {
   const RegistrationScreen({super.key});
@@ -17,14 +20,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   bool obscurePassword = true;
   bool agreeTerms = false;
-  bool isLoading = false;
 
   void _showSnackBar(String message, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? const Color(0xFFB91C1C) : null,
+        backgroundColor: isError ? AppTheme.danger : AppTheme.primary,
       ),
     );
   }
@@ -39,32 +41,31 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         businessName.isEmpty ||
         email.isEmpty ||
         password.isEmpty) {
-      _showSnackBar("Please fill all fields", isError: true);
+      _showSnackBar('Please fill all fields', isError: true);
       return;
     }
 
     if (password.length < 8 || !RegExp(r'\d').hasMatch(password)) {
       _showSnackBar(
-        "Password must have 8 characters and one number",
+        'Password must have 8 characters and one number',
         isError: true,
       );
       return;
     }
 
     if (!agreeTerms) {
-      _showSnackBar("Please accept Terms and Conditions", isError: true);
+      _showSnackBar('Please accept Terms and Conditions', isError: true);
       return;
     }
 
-    setState(() => isLoading = true);
     try {
-      final response = await ApiService.instance.register(
-        fullName: fullName,
-        businessName: businessName,
-        email: email,
-        password: password,
-        agreeTerms: agreeTerms,
-      );
+      final response = await context.read<AuthProvider>().register(
+            fullName: fullName,
+            businessName: businessName,
+            email: email,
+            password: password,
+            agreeTerms: agreeTerms,
+          );
 
       if (!mounted) return;
       final devOtp = response['devOtp']?.toString();
@@ -82,353 +83,213 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     } on ApiException catch (e) {
       _showSnackBar(e.message, isError: true);
     } catch (e) {
-      _showSnackBar("Registration failed: $e", isError: true);
-    } finally {
-      if (mounted) {
-        setState(() => isLoading = false);
-      }
+      _showSnackBar('Registration failed: $e', isError: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isLoading = context.watch<AuthProvider>().isLoading;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF191A20),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF191A20),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: const Text(
-          "User Registration",
-          style: TextStyle(fontSize: 15),
-        ),
-      ),
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(title: const Text('Create Account')),
       body: SafeArea(
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(10, 5, 10, 0),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF9F8FD),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 8),
-
-                      // Logo and App Name
-                      Row(
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Create Vault Account',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Set up your dealer profile to scan hallmarks and catalog pieces.',
+                      style: TextStyle(fontSize: 13, color: AppTheme.muted),
+                    ),
+                    const SizedBox(height: 18),
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: AppTheme.cardDecoration(radius: 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            height: 27,
-                            width: 27,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF003FAD),
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: const Icon(
-                              Icons.diamond,
-                              color: Colors.white,
-                              size: 17,
+                          _label('Full name'),
+                          TextField(
+                            controller: nameController,
+                            enabled: !isLoading,
+                            decoration: const InputDecoration(
+                              hintText: 'Enter your full name',
+                              prefixIcon: Icon(Icons.person_outline, size: 19),
                             ),
                           ),
-                          const SizedBox(width: 7),
-                          const Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                "CaratLens",
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              Text(
-                                "ASSAY VAULT",
-                                style: TextStyle(
-                                  fontSize: 8,
-                                  color: Colors.grey,
-                                  letterSpacing: 1,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.all(5),
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Colors.grey.shade300,
-                              ),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              "v4.2",
-                              style: TextStyle(fontSize: 9),
+                          const SizedBox(height: 14),
+                          _label('Business or vault name'),
+                          TextField(
+                            controller: businessController,
+                            enabled: !isLoading,
+                            decoration: const InputDecoration(
+                              hintText: 'Enter business or vault name',
+                              prefixIcon: Icon(Icons.store_outlined, size: 19),
                             ),
                           ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      const Text(
-                        "Create Vault Account",
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF171B2B),
-                        ),
-                      ),
-
-                      const SizedBox(height: 5),
-
-                      const Text(
-                        "Set up your dealer profile to scan hallmarks and "
-                        "catalog pieces.",
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Colors.black54,
-                        ),
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      // Registration Form
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(7),
-                          border: Border.all(
-                            color: Colors.grey.shade300,
+                          const SizedBox(height: 14),
+                          _label('Work email'),
+                          TextField(
+                            controller: emailController,
+                            enabled: !isLoading,
+                            keyboardType: TextInputType.emailAddress,
+                            decoration: const InputDecoration(
+                              hintText: 'Enter your work email',
+                              prefixIcon: Icon(Icons.mail_outline, size: 19),
+                            ),
                           ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              "Full name",
-                              style: TextStyle(fontSize: 10),
-                            ),
-                            const SizedBox(height: 5),
-                            TextField(
-                              controller: nameController,
-                              enabled: !isLoading,
-                              decoration: inputDecoration(
-                                "Elena Vance",
-                                Icons.person_outline,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              "Business or vault name",
-                              style: TextStyle(fontSize: 10),
-                            ),
-                            const SizedBox(height: 5),
-                            TextField(
-                              controller: businessController,
-                              enabled: !isLoading,
-                              decoration: inputDecoration(
-                                "Vance Estate & Fine Jewellery",
-                                Icons.store_outlined,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              "Work email",
-                              style: TextStyle(fontSize: 10),
-                            ),
-                            const SizedBox(height: 5),
-                            TextField(
-                              controller: emailController,
-                              enabled: !isLoading,
-                              keyboardType: TextInputType.emailAddress,
-                              decoration: inputDecoration(
-                                "elena@vance-estate.co.uk",
-                                Icons.mail_outline,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              "Password",
-                              style: TextStyle(fontSize: 10),
-                            ),
-                            const SizedBox(height: 5),
-                            TextField(
-                              controller: passwordController,
-                              enabled: !isLoading,
-                              obscureText: obscurePassword,
-                              decoration: InputDecoration(
-                                hintText: "Create a password",
-                                hintStyle: const TextStyle(
-                                  fontSize: 10,
-                                  color: Colors.grey,
+                          const SizedBox(height: 14),
+                          _label('Password'),
+                          TextField(
+                            controller: passwordController,
+                            enabled: !isLoading,
+                            obscureText: obscurePassword,
+                            decoration: InputDecoration(
+                              hintText: 'Create a password',
+                              prefixIcon:
+                                  const Icon(Icons.lock_outline, size: 19),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  obscurePassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  size: 19,
                                 ),
-                                prefixIcon: const Icon(
-                                  Icons.lock_outline,
-                                  size: 15,
-                                ),
-                                suffixIcon: IconButton(
-                                  icon: Icon(
-                                    obscurePassword
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                    size: 16,
-                                  ),
-                                  onPressed: () {
-                                    setState(() {
-                                      obscurePassword = !obscurePassword;
-                                    });
-                                  },
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(5),
+                                onPressed: () => setState(
+                                  () => obscurePassword = !obscurePassword,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              "At least 8 characters with one number",
-                              style: TextStyle(
-                                fontSize: 9,
-                                color: Colors.black87,
-                              ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'At least 8 characters with one number',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.muted,
                             ),
-                            const SizedBox(height: 10),
-
-                            // Terms and Conditions
-                            Row(
+                          ),
+                          const SizedBox(height: 14),
+                          InkWell(
+                            onTap: isLoading
+                                ? null
+                                : () => setState(
+                                      () => agreeTerms = !agreeTerms,
+                                    ),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 SizedBox(
-                                  height: 18,
-                                  width: 20,
+                                  height: 22,
+                                  width: 24,
                                   child: Checkbox(
                                     value: agreeTerms,
-                                    activeColor: const Color(0xFF003FAD),
+                                    activeColor: AppTheme.primary,
                                     onChanged: isLoading
                                         ? null
-                                        : (value) {
-                                            setState(() {
-                                              agreeTerms = value ?? false;
-                                            });
-                                          },
+                                        : (value) => setState(
+                                              () => agreeTerms = value ?? false,
+                                            ),
                                   ),
                                 ),
-                                const SizedBox(width: 5),
+                                const SizedBox(width: 8),
                                 const Expanded(
                                   child: Text(
-                                    "I agree to the CaratLens Terms of "
-                                    "Service and Vault Privacy Policy.",
-                                    style: TextStyle(fontSize: 9),
+                                    'I agree to the CaratLens Terms of Service and Vault Privacy Policy.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.ink,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-
-                            const SizedBox(height: 10),
-
-                            // Create Account Button
-                            SizedBox(
-                              height: 35,
-                              width: double.infinity,
-                              child: ElevatedButton(
-                                onPressed: isLoading ? null : _handleRegister,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF003FAD),
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                ),
-                                child: isLoading
-                                    ? const SizedBox(
-                                        height: 16,
-                                        width: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : const Text(
-                                        "Create Vault Account",
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                          ),
+                          const SizedBox(height: 18),
+                          SizedBox(
+                            height: 50,
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              onPressed: isLoading ? null : _handleRegister,
+                              child: isLoading
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
                                       ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Bottom Sign In
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: const BoxDecoration(
-                  border: Border(
-                    top: BorderSide(
-                      color: Color(0xFFE0DFE5),
-                    ),
-                  ),
-                ),
-                child: Center(
-                  child: GestureDetector(
-                    onTap: () {
-                      Navigator.pop(context);
-                    },
-                    child: RichText(
-                      text: const TextSpan(
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Colors.black54,
-                        ),
-                        children: [
-                          TextSpan(text: "Already have an account? "),
-                          TextSpan(
-                            text: "Sign in",
-                            style: TextStyle(
-                              color: Color(0xFF003FAD),
-                              fontWeight: FontWeight.bold,
+                                    )
+                                  : const Text('Create Vault Account'),
                             ),
                           ),
                         ],
                       ),
                     ),
+                  ],
+                ),
+              ),
+            ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              decoration: const BoxDecoration(
+                color: AppTheme.surface,
+                border: Border(top: BorderSide(color: AppTheme.border)),
+              ),
+              child: Center(
+                child: GestureDetector(
+                  onTap: () => Navigator.pop(context),
+                  child: const Text.rich(
+                    TextSpan(
+                      style: TextStyle(fontSize: 13, color: AppTheme.muted),
+                      children: [
+                        TextSpan(text: 'Already have an account? '),
+                        TextSpan(
+                          text: 'Sign in',
+                          style: TextStyle(
+                            color: AppTheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  InputDecoration inputDecoration(String hint, IconData icon) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(
-        fontSize: 10,
-        color: Colors.grey,
-      ),
-      prefixIcon: Icon(icon, size: 15),
-      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(5),
+  Widget _label(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.ink,
+        ),
       ),
     );
   }

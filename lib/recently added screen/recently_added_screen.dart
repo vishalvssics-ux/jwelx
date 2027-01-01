@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_jewelix_/identification%20screen/identification_scree.dart';
-import 'package:flutter_jewelix_/navigation/main_navigation_screen.dart';
-import 'package:flutter_jewelix_/profile%20management/profile_management.dart';
+import 'package:flutter_jewelix_/providers/jewellery_provider.dart';
 import 'package:flutter_jewelix_/services/api_config.dart';
 import 'package:flutter_jewelix_/services/api_service.dart';
-import 'package:flutter_jewelix_/services/session_manager.dart';
+import 'package:flutter_jewelix_/theme/app_theme.dart';
+import 'package:provider/provider.dart';
 
 class RecentlyAddedScreen extends StatefulWidget {
   final bool showShell;
@@ -25,69 +25,25 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
   final TextEditingController searchController = TextEditingController();
   Timer? _searchDebounce;
 
-  int selectedNav = 3;
-  final Color primaryBlue = const Color(0xFF003FAD);
-
-  bool isLoading = true;
-  String? errorMessage;
-  String addedThisWeekLabel = "0 THIS WEEK";
-  List<Map<String, dynamic>> jewelleryItems = [];
-
   @override
   void initState() {
     super.initState();
-    SessionManager.instance.vaultRefreshNotifier.addListener(_onVaultRefresh);
-    _loadRecentItems();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<JewelleryProvider>().loadRecentItems();
+      }
+    });
   }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
-    SessionManager.instance.vaultRefreshNotifier.removeListener(_onVaultRefresh);
     searchController.dispose();
     super.dispose();
   }
 
-  void _onVaultRefresh() {
-    _loadRecentItems(query: searchController.text, silent: true);
-  }
-
-  Future<void> _loadRecentItems({String query = '', bool silent = false}) async {
-    if (!silent && mounted) {
-      setState(() {
-        isLoading = true;
-        errorMessage = null;
-      });
-    }
-
-    try {
-      final data = await ApiService.instance.getRecentJewellery(query: query);
-      if (!mounted) return;
-      final itemsRaw = (data['items'] as List<dynamic>?) ?? [];
-      setState(() {
-        addedThisWeekLabel =
-            (data['addedThisWeekLabel'] as String?) ?? "0 THIS WEEK";
-        jewelleryItems = itemsRaw
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-        isLoading = false;
-        errorMessage = null;
-      });
-    } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-          errorMessage = e.message;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-          errorMessage = e.toString();
-        });
-      }
-    }
+  Future<void> _loadRecentItems({String query = ''}) {
+    return context.read<JewelleryProvider>().loadRecentItems(query: query);
   }
 
   void _onSearchChanged(String value) {
@@ -98,277 +54,183 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
     setState(() {});
   }
 
-  void _navigateToTab(int index) {
-    if (widget.onTabSelected != null) {
-      widget.onTabSelected!(index);
-      return;
-    }
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => MainNavigationScreen(initialIndex: index),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final session = SessionManager.instance;
-    final todayItems =
-        jewelleryItems.where((item) => item['day'] == 'TODAY').toList();
-    final yesterdayItems =
-        jewelleryItems.where((item) => item['day'] == 'YESTERDAY').toList();
-    final earlierItems = jewelleryItems
-        .where((item) => item['day'] != 'TODAY' && item['day'] != 'YESTERDAY')
-        .toList();
+    final jewelleryProvider = context.watch<JewelleryProvider>();
+    final isLoading = jewelleryProvider.isLoading;
+    final errorMessage = jewelleryProvider.errorMessage;
+    final addedThisWeekLabel = jewelleryProvider.addedThisWeekLabel;
+    final jewelleryItems = jewelleryProvider.items;
+    final todayItems = jewelleryProvider.todayItems;
+    final yesterdayItems = jewelleryProvider.yesterdayItems;
+    final earlierItems = jewelleryProvider.earlierItems;
 
-    final content = Container(
-      margin: const EdgeInsets.fromLTRB(8, 2, 8, 0),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF9F8FD),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        children: [
-          // Header
-          Row(
+    final body = Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                height: 28,
-                width: 28,
-                decoration: BoxDecoration(
-                  color: primaryBlue,
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: const Icon(Icons.diamond, color: Colors.white, size: 18),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "CaratLens",
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      session.headerSubtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 8,
-                        color: Colors.black54,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ProfileScreen()),
-                  );
-                },
-                child: CircleAvatar(
-                  radius: 14,
-                  backgroundColor: const Color(0xFFF0EFF7),
-                  child: Text(
-                    session.initials,
-                    style: const TextStyle(fontSize: 9, color: Colors.black87),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const Divider(height: 18),
-
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  "Recently Added",
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ),
-              Text(
-                addedThisWeekLabel,
-                style: const TextStyle(
-                  fontSize: 9,
-                  color: Colors.black54,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 9),
-
-          // Search Bar
-          SizedBox(
-            height: 37,
-            child: TextField(
-              controller: searchController,
-              onChanged: _onSearchChanged,
-              style: const TextStyle(fontSize: 10),
-              decoration: InputDecoration(
-                hintText: "Search hallmark, metal, or lot ID",
-                hintStyle: const TextStyle(fontSize: 10, color: Colors.grey),
-                prefixIcon: const Icon(Icons.search, size: 16),
-                suffixIcon: searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.close, size: 15),
-                        onPressed: () {
-                          searchController.clear();
-                          _loadRecentItems();
-                          setState(() {});
-                        },
-                      )
-                    : null,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                filled: true,
-                fillColor: Colors.white,
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          if (errorMessage != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                errorMessage!,
-                style: const TextStyle(fontSize: 10, color: Color(0xFFB91C1C)),
-              ),
-            ),
-
-          // Jewellery List
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: () => _loadRecentItems(query: searchController.text),
-              color: primaryBlue,
-              child: isLoading
-                  ? const Center(
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Color(0xFF003FAD),
-                      ),
-                    )
-                  : jewelleryItems.isEmpty
-                      ? ListView(
-                          children: const [
-                            SizedBox(height: 60),
-                            Center(
-                              child: Text(
-                                "No jewellery items found",
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                            ),
-                          ],
-                        )
-                      : ListView(
-                          padding: EdgeInsets.zero,
-                          children: [
-                            if (todayItems.isNotEmpty) ...[
-                              sectionHeading("TODAY"),
-                              ...todayItems.map(
-                                (item) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: jewelleryCard(item),
-                                ),
-                              ),
-                            ],
-                            if (yesterdayItems.isNotEmpty) ...[
-                              sectionHeading("YESTERDAY"),
-                              ...yesterdayItems.map(
-                                (item) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: jewelleryCard(item),
-                                ),
-                              ),
-                            ],
-                            if (earlierItems.isNotEmpty) ...[
-                              sectionHeading("EARLIER"),
-                              ...earlierItems.map(
-                                (item) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: jewelleryCard(item),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-            ),
-          ),
-
-          if (widget.showShell)
-            Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: Color(0xFFE0DFE5))),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
+              Row(
                 children: [
-                  bottomNavItem(Icons.dashboard_outlined, "Dashboard", 0),
-                  bottomNavItem(Icons.center_focus_strong, "Scan", 1),
-                  bottomNavItem(Icons.inventory_2_outlined, "Low Stock", 2),
-                  bottomNavItem(Icons.access_time_filled, "Recent", 3),
+                  const Expanded(
+                    child: Text(
+                      'Vault History',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.ink,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primarySoft,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text(
+                      addedThisWeekLabel,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ],
               ),
-            ),
-        ],
-      ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: searchController,
+                onChanged: _onSearchChanged,
+                decoration: InputDecoration(
+                  hintText: 'Search hallmark, metal, or lot ID',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  suffixIcon: searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () {
+                            searchController.clear();
+                            _loadRecentItems();
+                            setState(() {});
+                          },
+                        )
+                      : null,
+                ),
+              ),
+              if (errorMessage != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.dangerSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    errorMessage,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.danger,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => _loadRecentItems(query: searchController.text),
+            color: AppTheme.primary,
+            child: isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: AppTheme.primary,
+                    ),
+                  )
+                : jewelleryItems.isEmpty
+                    ? ListView(
+                        padding: const EdgeInsets.all(24),
+                        children: [
+                          const SizedBox(height: 40),
+                          Container(
+                            padding: const EdgeInsets.all(28),
+                            decoration: AppTheme.cardDecoration(),
+                            child: const Column(
+                              children: [
+                                Icon(
+                                  Icons.history_rounded,
+                                  size: 40,
+                                  color: AppTheme.muted,
+                                ),
+                                SizedBox(height: 10),
+                                Text(
+                                  'No jewellery items found',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                        children: [
+                          if (todayItems.isNotEmpty) ...[
+                            _sectionHeading('TODAY'),
+                            ...todayItems.map(_jewelleryCard),
+                          ],
+                          if (yesterdayItems.isNotEmpty) ...[
+                            _sectionHeading('YESTERDAY'),
+                            ...yesterdayItems.map(_jewelleryCard),
+                          ],
+                          if (earlierItems.isNotEmpty) ...[
+                            _sectionHeading('EARLIER'),
+                            ...earlierItems.map(_jewelleryCard),
+                          ],
+                        ],
+                      ),
+          ),
+        ),
+      ],
     );
 
-    if (!widget.showShell) {
-      return content;
-    }
+    if (!widget.showShell) return body;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF191A20),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF191A20),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: const Text(
-          "Recently Added Jewellery",
-          style: TextStyle(fontSize: 15),
-        ),
-      ),
-      body: SafeArea(child: content),
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(title: const Text('Recently Added Jewellery')),
+      body: SafeArea(child: body),
     );
   }
 
-  Widget sectionHeading(String title) {
+  Widget _sectionHeading(String title) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8, top: 2),
+      padding: const EdgeInsets.only(bottom: 8, top: 8, left: 2),
       child: Text(
         title,
         style: const TextStyle(
-          fontSize: 9,
-          color: Colors.black54,
-          letterSpacing: 0.5,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: AppTheme.muted,
+          letterSpacing: 1,
         ),
       ),
     );
   }
 
-  Widget jewelleryCard(Map<String, dynamic> item) {
+  Widget _jewelleryCard(Map<String, dynamic> item) {
     final name = (item['name'] as String?) ?? 'Jewellery Piece';
     final lot = (item['lotId'] as String?) ?? 'LOT-0000';
     final metal = (item['metal'] as String?) ?? 'AU-750';
@@ -378,95 +240,116 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
     final time = (item['time'] as String?) ?? 'Recently';
     final resolvedImage = ApiConfig.resolveImageUrl(item['imageUrl'] as String?);
 
-    return InkWell(
-      onTap: () => showItemDetails(item),
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: Colors.grey.shade300),
-          borderRadius: BorderRadius.circular(7),
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: Container(
-                height: 49,
-                width: 49,
-                color: const Color(0xFFDCE3E9),
-                child: resolvedImage.startsWith('http')
-                    ? Image.network(
-                        resolvedImage,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const Icon(
-                          Icons.diamond,
-                          size: 27,
-                          color: Color(0xFF66758A),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _showItemDetails(item),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: AppTheme.cardDecoration(),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  height: 58,
+                  width: 58,
+                  color: AppTheme.primarySoft,
+                  child: resolvedImage.startsWith('http')
+                      ? Image.network(
+                          resolvedImage,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Icon(
+                            Icons.diamond_outlined,
+                            size: 28,
+                            color: AppTheme.primary,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.diamond_outlined,
+                          size: 28,
+                          color: AppTheme.primary,
                         ),
-                      )
-                    : const Icon(
-                        Icons.diamond,
-                        size: 27,
-                        color: Color(0xFF66758A),
-                      ),
+                ),
               ),
-            ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      [lot, metal, if (weight.isNotEmpty) weight].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primarySoft,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        'AI Verified · $verification',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: AppTheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    price,
                     style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.ink,
                     ),
                   ),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 18),
                   Text(
-                    [lot, metal, if (weight.isNotEmpty) weight].join(' · '),
-                    style: const TextStyle(fontSize: 8, color: Colors.black54),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    "AI Verified · $verification",
+                    time,
                     style: const TextStyle(
-                      fontSize: 9,
-                      color: Color(0xFF003FAD),
+                      fontSize: 11,
+                      color: AppTheme.muted,
                     ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 4),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  price,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  time,
-                  style: const TextStyle(fontSize: 8, color: Colors.black54),
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  void showItemDetails(Map<String, dynamic> item) {
+  void _showItemDetails(Map<String, dynamic> item) {
     final resolvedImage = ApiConfig.resolveImageUrl(item['imageUrl'] as String?);
     showDialog(
       context: context,
@@ -492,10 +375,10 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
                 Navigator.pop(dialogContext);
                 if (id == null) return;
                 try {
-                  await ApiService.instance.deleteJewellery(id);
+                  await context.read<JewelleryProvider>().deleteItem(id);
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text("Removed piece from Vault")),
+                      const SnackBar(content: Text('Removed piece from Vault')),
                     );
                   }
                 } on ApiException catch (e) {
@@ -507,8 +390,8 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
                 }
               },
               child: const Text(
-                "Delete",
-                style: TextStyle(color: Colors.red),
+                'Delete',
+                style: TextStyle(color: AppTheme.danger),
               ),
             ),
             TextButton(
@@ -516,7 +399,7 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
                 Navigator.pop(dialogContext);
                 _showEditItemDialog(item);
               },
-              child: const Text("Edit"),
+              child: const Text('Edit'),
             ),
             ElevatedButton(
               onPressed: () {
@@ -533,7 +416,7 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
                   ),
                 );
               },
-              child: const Text("View Appraisal"),
+              child: const Text('View Appraisal'),
             ),
           ],
         );
@@ -556,24 +439,26 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text("Edit Jewellery Piece"),
+          title: const Text('Edit Jewellery Piece'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: nameController,
-                  decoration: const InputDecoration(labelText: "Piece name"),
+                  decoration: const InputDecoration(labelText: 'Piece name'),
                 ),
+                const SizedBox(height: 10),
                 TextField(
                   controller: priceController,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: "Valuation (£)"),
+                  decoration: const InputDecoration(labelText: 'Valuation (£)'),
                 ),
+                const SizedBox(height: 10),
                 TextField(
                   controller: notesController,
                   maxLines: 2,
-                  decoration: const InputDecoration(labelText: "Notes"),
+                  decoration: const InputDecoration(labelText: 'Notes'),
                 ),
               ],
             ),
@@ -581,7 +466,7 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text("Cancel"),
+              child: const Text('Cancel'),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -589,7 +474,7 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
                 if (updatedName.isEmpty) return;
                 Navigator.pop(dialogContext);
                 try {
-                  await ApiService.instance.updateJewellery(id, {
+                  await context.read<JewelleryProvider>().updateItem(id, {
                     'name': updatedName,
                     'price': double.tryParse(priceController.text) ??
                         (item['price'] ?? 0),
@@ -597,7 +482,7 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
                   });
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text("Jewellery piece updated")),
+                      const SnackBar(content: Text('Jewellery piece updated')),
                     );
                   }
                 } on ApiException catch (e) {
@@ -608,7 +493,7 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
                   }
                 }
               },
-              child: const Text("Save"),
+              child: const Text('Save'),
             ),
           ],
         );
@@ -618,37 +503,5 @@ class _RecentlyAddedScreenState extends State<RecentlyAddedScreen> {
     nameController.dispose();
     priceController.dispose();
     notesController.dispose();
-  }
-
-  Widget bottomNavItem(IconData icon, String label, int index) {
-    final selected = selectedNav == index;
-    return InkWell(
-      onTap: () {
-        setState(() => selectedNav = index);
-        if (index != 3) _navigateToTab(index);
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 5),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color: selected ? primaryBlue : Colors.black54,
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 8,
-                color: selected ? primaryBlue : Colors.black54,
-                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

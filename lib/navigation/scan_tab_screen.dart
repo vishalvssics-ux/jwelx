@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_jewelix_/navigation/scan_flow.dart';
-import 'package:flutter_jewelix_/profile%20management/profile_management.dart';
-import 'package:flutter_jewelix_/services/session_manager.dart';
+import 'package:flutter_jewelix_/theme/app_theme.dart';
 
 /// Scan tab content displayed inside the main bottom navigation bar.
 class ScanTabScreen extends StatelessWidget {
@@ -12,204 +11,142 @@ class ScanTabScreen extends StatelessWidget {
     this.onTabSelected,
   });
 
-  static const Color primaryBlue = Color(0xFF003FAD);
-
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<Map<String, dynamic>?>(
-      valueListenable: SessionManager.instance.userNotifier,
-      builder: (context, _, _) {
-        final session = SessionManager.instance;
-        return Container(
-          margin: const EdgeInsets.fromLTRB(12, 2, 12, 0),
-          padding: const EdgeInsets.all(12),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
-            color: const Color(0xFFF9F8FD),
-            borderRadius: BorderRadius.circular(10),
+            gradient: AppTheme.heroGradient,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.primary.withValues(alpha: 0.22),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppTheme.accent.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(
+                    color: AppTheme.accent.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: const Text(
+                  'AI HALLMARK & GEM ID',
+                  style: TextStyle(
+                    color: AppTheme.accent,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Scan & Appraise\nJewellery',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  height: 1.25,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Capture with macro loupe or upload photos from your gallery for instant hallmark, gemstone, and valuation analysis.',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.8),
+                  fontSize: 12.5,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        _actionCard(
+          icon: Icons.camera_alt_rounded,
+          iconBg: AppTheme.primarySoft,
+          iconColor: AppTheme.primary,
+          title: 'Scan with Macro Camera',
+          subtitle: 'Full piece, hallmark, or gemstone mode',
+          badge: 'LIVE',
+          onTap: () => ScanFlow.startCameraScan(context),
+        ),
+        const SizedBox(height: 12),
+        _actionCard(
+          icon: Icons.photo_library_rounded,
+          iconBg: AppTheme.accentSoft,
+          iconColor: AppTheme.accent,
+          title: 'Upload from Gallery',
+          subtitle: 'Import JPG, PNG, or HEIC jewellery photos',
+          badge: 'FILES',
+          onTap: () => ScanFlow.startGalleryUpload(context),
+        ),
+        const SizedBox(height: 20),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppTheme.accentSoft,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppTheme.accent.withValues(alpha: 0.35),
+            ),
+          ),
+          child: const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.lightbulb_outline_rounded,
+                size: 20,
+                color: AppTheme.accent,
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      height: 29,
-                      width: 29,
-                      decoration: BoxDecoration(
-                        color: primaryBlue,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: const Icon(
-                        Icons.diamond,
-                        color: Colors.white,
-                        size: 18,
+                    Text(
+                      'Pro Tip for Assay Marks',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.ink,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'CaratLens',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                          Text(
-                            session.headerSubtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 8,
-                              color: Colors.black54,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const ProfileScreen(),
-                          ),
-                        );
-                      },
-                      child: CircleAvatar(
-                        radius: 14,
-                        backgroundColor: const Color(0xFFF0EFF7),
-                        child: Text(
-                          session.initials,
-                          style: const TextStyle(
-                            fontSize: 9,
-                            color: Colors.black87,
-                          ),
-                        ),
+                    SizedBox(height: 3),
+                    Text(
+                      'Use 2.0x macro zoom with torch enabled and keep the hallmark flat inside the corner brackets.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.ink,
+                        height: 1.45,
                       ),
                     ),
                   ],
                 ),
-                const Divider(height: 18),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: primaryBlue,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'AI HALLMARK & GEM ID',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 9,
-                                letterSpacing: 1,
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.center_focus_strong,
-                            color: Colors.white,
-                            size: 18,
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Scan & Appraise Jewellery',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 6),
-                      Text(
-                        'Capture a piece with macro loupe or upload photos from your gallery for instant hallmark, gemstone, and valuation analysis.',
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 10,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _actionTile(
-                  icon: Icons.camera_alt_outlined,
-                  title: 'Scan with Macro Camera',
-                  subtitle: 'Full piece, hallmark, or gemstone mode',
-                  badge: 'LIVE',
-                  onTap: () => ScanFlow.startCameraScan(context),
-                ),
-                const SizedBox(height: 8),
-                _actionTile(
-                  icon: Icons.photo_library_outlined,
-                  title: 'Upload from Gallery',
-                  subtitle: 'Import JPG, PNG, or HEIC images',
-                  badge: 'FILES',
-                  onTap: () => ScanFlow.startGalleryUpload(context),
-                ),
-                const SizedBox(height: 8),
-                _actionTile(
-                  icon: Icons.auto_awesome_outlined,
-                  title: 'Preview & Sample Appraisal',
-                  subtitle: 'Run preview, AI scan, and result pipeline',
-                  badge: 'DEMO',
-                  onTap: () => ScanFlow.startFromImage(
-                    context,
-                    ScanFlow.sampleJewelleryUrl,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF4F1FC),
-                    border: Border.all(color: const Color(0xFFE0DCEC)),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(
-                        Icons.lightbulb_outline,
-                        size: 16,
-                        color: primaryBlue,
-                      ),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Tip: Use 2.0x macro zoom with torch enabled when capturing assay marks.',
-                          style: TextStyle(
-                            fontSize: 9,
-                            color: Colors.black87,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 
-  Widget _actionTile({
+  Widget _actionCard({
     required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
     required String title,
     required String subtitle,
     required String badge,
@@ -217,26 +154,22 @@ class ScanTabScreen extends StatelessWidget {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: Colors.grey.shade300),
-          borderRadius: BorderRadius.circular(7),
-        ),
+        padding: const EdgeInsets.all(16),
+        decoration: AppTheme.cardDecoration(),
         child: Row(
           children: [
             Container(
-              height: 38,
-              width: 38,
+              height: 48,
+              width: 48,
               decoration: BoxDecoration(
-                color: const Color(0xFFF0F1FA),
-                borderRadius: BorderRadius.circular(6),
+                color: iconBg,
+                borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon, color: primaryBlue, size: 20),
+              child: Icon(icon, color: iconColor, size: 24),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -244,38 +177,36 @@ class ScanTabScreen extends StatelessWidget {
                   Text(
                     title,
                     style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.ink,
                     ),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      fontSize: 9,
-                      color: Colors.black54,
-                    ),
+                    style: const TextStyle(fontSize: 12, color: AppTheme.muted),
                   ),
                 ],
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0F1FA),
-                borderRadius: BorderRadius.circular(3),
+                color: AppTheme.primarySoft,
+                borderRadius: BorderRadius.circular(99),
               ),
               child: Text(
                 badge,
                 style: const TextStyle(
-                  fontSize: 8,
-                  color: primaryBlue,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 10.5,
+                  color: AppTheme.primary,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-            const SizedBox(width: 4),
-            const Icon(Icons.chevron_right, size: 17, color: Colors.black54),
+            const SizedBox(width: 6),
+            const Icon(Icons.chevron_right_rounded, color: AppTheme.muted),
           ],
         ),
       ),
